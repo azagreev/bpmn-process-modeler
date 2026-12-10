@@ -141,7 +141,7 @@ Camunda: "Avoid naming event-based gateways; avoid naming parallel gateways and 
 <!-- Пример для референса — адаптировать под конкретный шлюз -->
 <bpmn:exclusiveGateway id="Gateway_Approval" name="Одобрено?" default="Flow_Default"/>
 <bpmn:sequenceFlow id="Flow_Approved" name="Да" sourceRef="Gateway_Approval" targetRef="Activity_Execute">
-  <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">= decision = "approved"</bpmn:conditionExpression>
+  <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${decision == 'approved'}</bpmn:conditionExpression>
 </bpmn:sequenceFlow>
 <bpmn:sequenceFlow id="Flow_Default" name="иначе" sourceRef="Gateway_Approval" targetRef="Activity_Manual_Review"/>
 ```
@@ -151,20 +151,20 @@ Camunda: "Avoid naming event-based gateways; avoid naming parallel gateways and 
 На стрелке из gateway — два независимых поля, у них разная роль:
 
 - `name` (атрибут) — человекочитаемая метка, отображается на диаграмме
-- `<conditionExpression>` (дочерний элемент) — formal FEEL-выражение, вычисляется движком Camunda
+- `<conditionExpression>` (дочерний элемент) — формальное JUEL-выражение `${…}`, вычисляется движком Camunda 7 (никогда не FEEL-запись Camunda 8 вида `= …`: движок C7 её задеплоит, но упадёт на шлюзе с `condition expression returns non-Boolean`)
 
-Они связаны по смыслу, но не обязаны совпадать дословно. В официальных Camunda-примерах встречаются обе формы:
+Они связаны по смыслу, но не обязаны совпадать дословно. Встречаются обе формы:
 
 ```xml
 <!-- Пример для референса — адаптировать под конкретный шлюз -->
 <!-- Форма "результат на стрелке" -->
 <bpmn:sequenceFlow id="Flow_Pasta" name="Паста" sourceRef="Gateway_Courses" targetRef="Activity_CookPasta">
-  <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">= list contains(courses, "pasta")</bpmn:conditionExpression>
+  <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${courses.contains('pasta')}</bpmn:conditionExpression>
 </bpmn:sequenceFlow>
 
 <!-- Форма "условие на стрелке" -->
 <bpmn:sequenceFlow id="Flow_Premium" name="Сумма &gt; 100 000 ₽" sourceRef="Gateway_Amount" targetRef="Activity_Premium">
-  <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">= totalPrice &gt; 100000</bpmn:conditionExpression>
+  <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${totalPrice &gt; 100000}</bpmn:conditionExpression>
 </bpmn:sequenceFlow>
 ```
 

@@ -37,8 +37,9 @@ refresh_procedure: See README.md section "Refresh snapshot procedure"
     exporter="bpmn-process-modeler skill"
     exporterVersion="2.0">
 
-  <bpmn:process id="Process_1" name="..." isExecutable="true">
-    <!-- Flow nodes здесь -->
+  <bpmn:process id="Process_1" name="..." isExecutable="true" camunda:historyTimeToLive="P180D">
+    <!-- Порядок детей по BPMN20.xsd: laneSet → flow nodes и sequenceFlow → textAnnotation и association ПОСЛЕДНИМИ -->
+    <!-- camunda:historyTimeToLive обязателен в Camunda 7.20+ (иначе ENGINE-12018 при деплое) -->
   </bpmn:process>
 
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
@@ -601,7 +602,7 @@ Assignment-атрибуты (`camunda:assignee`, `camunda:candidateUsers`, `camu
   <!-- черный ящик или полный процесс -->
 </bpmn:process>
 
-<bpmn:process id="Process_Bank" isExecutable="true">
+<bpmn:process id="Process_Bank" isExecutable="true" camunda:historyTimeToLive="P180D">
   <bpmn:laneSet id="LaneSet_Bank">
     <bpmn:lane id="Lane_Frontoffice" name="Фронт-офис">
       <bpmn:flowNodeRef>Task_ReceiveApp</bpmn:flowNodeRef>
@@ -805,7 +806,7 @@ Assignment-атрибуты (`camunda:assignee`, `camunda:candidateUsers`, `camu
 | `camunda:decisionRef` | businessRuleTask |
 | `camunda:mapDecisionResult` | businessRuleTask |
 | `camunda:resource` | scriptTask, businessRuleTask |
-| `camunda:calledElement` | callActivity |
+| `calledElement` (атрибут BPMN без префикса; `camunda:calledElementBinding`/`Version`/`TenantId` — с префиксом) | callActivity |
 
 * `manualTask` only if you deliberately keep that legacy modeling pattern.
 
@@ -958,15 +959,16 @@ Assignment-атрибуты (`camunda:assignee`, `camunda:candidateUsers`, `camu
   <bpmn:compensateEventDefinition/>
 </bpmn:boundaryEvent>
 
-<!-- Association boundary → handler -->
-<bpmn:association associationDirection="One"
-                  sourceRef="Boundary_Compensate"
-                  targetRef="Task_Refund"/>
 
 <!-- Triggering compensation (end event или throw event) -->
 <bpmn:endEvent id="EndEvent_Rollback">
   <bpmn:compensateEventDefinition activityRef="Task_Charge"/>
 </bpmn:endEvent>
+
+<!-- Association (ПОСЛЕДНЕЙ, после всех узлов: порядок по BPMN20.xsd) boundary → handler -->
+<bpmn:association associationDirection="One"
+                  sourceRef="Boundary_Compensate"
+                  targetRef="Task_Refund"/>
 ```
 
 **Правила:**

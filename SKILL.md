@@ -165,11 +165,15 @@ State the chosen topology and the one-sentence reason before producing XML.
 Apply the 7 ± 2 readability rule:
 
 - If flat process would contain > 9 flow nodes OR > 2 levels of gateway nesting → **hierarchical**:
-  - **Level 0 (overview)**: 3 to 7 collapsed subprocesses (`<subProcess>` with `BPMNShape isExpanded="false"`), each representing a phase.
-  - **Level 1 (drill-down)**: one expanded diagram per collapsed subprocess, showing detailed tasks, events, and gateways.
+  - **Level 0 (overview)**: 3 to 7 collapsed embedded subprocesses (`<subProcess>` with `BPMNShape isExpanded="false"`), each representing a phase.
+  - **Level 1 (drill-down)**: the detailed tasks, events, and gateways of each phase live INSIDE its `<subProcess>` element (child elements), starting with its own `<startEvent>` and ending with its own `<endEvent>`. An empty `<subProcess>` is rejected by the Camunda 7 engine (`subProcess must define a startEvent element`).
 - Otherwise → **flat single diagram**. State explicitly: «Иерархическая декомпозиция не нужна — процесс укладывается в один уровень.»
 
-For hierarchical models, deliver the Level 0 diagram first, then each Level 1 subprocess. Each level gets its own `<process>` element in the same BPMN file (preferred) or a separate `.bpmn` file if collaboration topology forces it.
+For hierarchical models, produce ONE `.bpmn` file with ONE `<process>`:
+
+- The `<process>` holds the Level 0 nodes; each collapsed `<subProcess>` holds its Level 1 nodes and flows as children.
+- DI: the first `<bpmndi:BPMNDiagram>` has a `BPMNPlane` with `bpmnElement="<process id or collaboration id>"` and draws Level 0 only (the collapsed subprocess is a `100x80` shape with `isExpanded="false"`). Then add one more `<bpmndi:BPMNDiagram>` per collapsed subprocess, with `<bpmndi:BPMNPlane id="<subProcessId>_plane" bpmnElement="<subProcessId>">` containing the shapes and edges of that subprocess's children. This is how Camunda Modeler (bpmn-js) stores drill-down levels.
+- Do NOT split levels into separate `<process>` elements or files and do NOT reference them from an empty `<subProcess>`. If a phase must be a reusable separate process, model it as `<callActivity calledElement="<process id>">` (plain BPMN attribute, not `camunda:calledElement`) and deliver the called process with its own `camunda:historyTimeToLive`.
 
 ### Step 5 — Generate BPMN 2.0 XML
 
@@ -181,6 +185,10 @@ Mandatory elements in every XML:
 
 - Full namespace declarations: `bpmn`, `bpmndi`, `dc`, `di`, `camunda`
 - `isExecutable="true"` on executable processes
+- `camunda:historyTimeToLive` on every `<bpmn:process isExecutable="true">`. Camunda 7.20 and later reject the deployment of a process definition without it (`ENGINE-12018 History Time To Live (TTL) cannot be null`). If the input does not state a retention period, set `camunda:historyTimeToLive="P180D"` and list it among the assumptions as «⚠ Допущение: срок хранения истории процесса — 180 дней».
+- Child order inside `<bpmn:process>` (and inside every `<bpmn:subProcess>`) follows BPMN20.xsd, which the Camunda 7 engine validates on deploy: `<bpmn:laneSet>` first, then flow nodes and sequence flows, then `<bpmn:textAnnotation>` and `<bpmn:association>` LAST. An annotation or association placed before or between flow nodes makes the deployment fail (`cvc-complex-type.2.4.a`) even though Camunda Modeler opens the file.
+- Gateway conditions are JUEL expressions: `${amount > 100000}`, `${decision == 'approved'}`. Never write Camunda 8 / FEEL-style conditions that start with `=` (e.g. `= amount > 100000`): the Camunda 7 engine deploys them but fails at runtime (`condition expression returns non-Boolean`). Every outgoing flow of an exclusive or inclusive split carries a `<bpmn:conditionExpression>`, except exactly one optional `default` flow (referenced by the gateway's `default` attribute), which carries none.
+- Expressions may only use variables that the process itself guarantees. If a user task is assigned to the process starter (`camunda:assignee="${initiator}"`), declare `camunda:initiator="initiator"` on the `<bpmn:startEvent>`; otherwise the instance fails with `Unknown property used in expression: ${initiator}`. For any other variable used in an expression (`${managerId}`, `${budget}`), add «⚠ Уточнить: откуда берётся переменная <name>» unless the input states where it comes from.
 - Complete `<bpmndi:BPMNDiagram>` with coordinates for every flow node, sequence/message flow, text annotation, and association
 - Unique IDs following the convention: `Activity_<verb>`, `Gateway_<decision>`, `Event_<trigger>`, `Flow_<from>_<to>`, `Participant_<org>`, `Lane_<role>`, `TextAnnotation_<n>`, `Association_<n>`
 - `name` attributes in Russian on every semantic element
@@ -226,10 +234,10 @@ Run all 7 blocking checks and the optional best practices, output an explicit pa
 | # | Check | What it verifies |
 |---|---|---|
 | 1 | Well-formedness | XML parses without error; proper XML declaration; escaped special chars or CDATA in FEEL expressions |
-| 2 | BPMN schema conformance | Every element valid per BPMN 2.0 XSD; no invented tags; no C7/C8 namespace mixing; `targetNamespace` set |
+| 2 | BPMN schema conformance | Every element valid per BPMN 2.0 XSD, including child order (`laneSet` → flow nodes/flows → `textAnnotation`/`association`); no invented tags; no C7/C8 namespace mixing; `targetNamespace` set |
 | 3 | Structural integrity | sequenceFlow refs exist; ≥ 1 start and ≥ 1 end event per process; all paths reach an end; gateway fan-in/fan-out matches semantics; no uncontrolled loops; all error/message/signal/escalation references resolve; boundary events attach correctly; no duplicate IDs; subprocess types consistent (embedded vs event subprocess); data objects/references connected |
 | 4 | Message flows и Collaboration | Message flows cross pool boundaries only; participants link to processes correctly; lane flowNodeRef membership consistent |
-| 5 | Camunda 7 executability | User tasks have assignee/candidateUsers/candidateGroups; send/service tasks have type+topic or delegateExpression/class/expression; businessRuleTask has decisionRef; callActivity has calledElement; timer events have ISO 8601 / cron; FEEL reserved words not used as variable names; multi-instance has inputCollection; conditional events have condition expression; negative check: assignment attributes stay on userTask, technical attributes stay on serviceTask/sendTask/businessRuleTask/scriptTask |
+| 5 | Camunda 7 executability | Every executable process has `camunda:historyTimeToLive`; gateway conditions are JUEL `${…}` (never `= …`) and every non-default outgoing flow of an XOR/OR split has one; every `${variable}` is guaranteed (e.g. `camunda:initiator` on the start event for `${initiator}`); User tasks have assignee/candidateUsers/candidateGroups; send/service tasks have type+topic or delegateExpression/class/expression; businessRuleTask has decisionRef; callActivity has the plain `calledElement` attribute (not `camunda:calledElement`); timer events have ISO 8601 / cron; multi-instance has `camunda:collection` (not the Camunda 8 `inputCollection`); conditional events have condition expression; negative check: assignment attributes stay on userTask, technical attributes stay on serviceTask/sendTask/businessRuleTask/scriptTask |
 | 6 | DI completeness | Every flow node has BPMNShape; every flow has BPMNEdge with ≥ 2 waypoints; shapes follow standard sizes; `isHorizontal="true"` on pools/lanes; `isMarkerVisible="true"` on XOR gateways; labels positioned |
 | 7 | Language conformance | Every `name` attribute in Russian (whitelist of abbreviations/brands exempt); no English leftovers like «Start», «End», «Approved» |
 
@@ -242,7 +250,7 @@ If any blocking check (1-7) fails → fix the XML → re-run all checks. Loop un
 Output in this exact order:
 
 1. **Classification summary** — 5 to 10 bullets in Russian: industry, participants, topology + reason, decomposition + reason, key assumptions, Camunda platform target.
-2. **BPMN XML** — in a code block. If hierarchical, multiple blocks clearly labeled `overview.bpmn`, `subprocess_<name>.bpmn`.
+2. **BPMN XML** — in a code block. A hierarchical model is still one file (see Step 4); label the block with the file name.
 3. **Validation report** — the 7-check pass/fail table.
 4. **Open questions** — what the input did not specify and was assumed (deadlines, error paths, escalation, data ownership, retry policy). Cross-reference each to its «⚠ Уточнить» annotation ID in the XML.
 5. **Degraded-mode warning (ONLY if Step 1 used snapshot fallback, Option B).** Insert before the approval prompt:

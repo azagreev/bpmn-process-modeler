@@ -154,12 +154,14 @@ ISO 8601 duration formats: `PT15M` (15 минут), `PT24H` (24 часа), `P3D`
                   camunda:type="external" camunda:topic="payment-refund"
                   isForCompensation="true"/>
 
-<bpmn:association associationDirection="One"
-                  sourceRef="Event_Compensation" targetRef="Activity_Refund_Payment"/>
 
 <bpmn:endEvent id="Event_End_Cancel">
   <bpmn:compensateEventDefinition/>
 </bpmn:endEvent>
+
+<!-- association — последней, после всех узлов (порядок по BPMN20.xsd) -->
+<bpmn:association id="Association_Compensation" associationDirection="One"
+                  sourceRef="Event_Compensation" targetRef="Activity_Refund_Payment"/>
 ```
 
 Триггер компенсации — end event с `compensateEventDefinition` либо intermediate throw event.
