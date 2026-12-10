@@ -4,7 +4,7 @@
 
 Скилл для Claude, который превращает неструктурированное описание процесса в читаемую BPMN 2.0 схему (Camunda 7, Platform) и — по запросу — в Excel-спецификацию, сверенную со схемой.
 
-**Версия:** 2.3.2
+**Версия:** 2.4.0
 **Автор:** Andrey Zagreev — [@zagreev](https://t.me/zagreev)
 **Лицензия:** [MIT](#лицензия)
 **Целевая платформа:** Camunda 7 (Platform)
@@ -105,25 +105,30 @@ Clarification Wizard — шаг перед генерацией BPMN. Он ищ�
 
 ## Требования
 
-**Обязательно:**
-- **Camunda MCP** (либо активный, либо недоступность переживается через fallback на snapshot) — MCP даёт живую документацию Camunda и всегда предпочтителен. URL: `https://camunda-docs.mcp.kapa.ai`. Активируется в Settings → Connectors.
-- **Локальный snapshot Camunda docs** — в архив скилла включён файл `references/camunda-knowledge-snapshot.md` с курированной выжимкой Camunda 7 документации. Используется автоматически, если MCP недоступен. Версия snapshot'а — см. заголовок файла.
+**Обязательно:** ничего, кроме самого скилла. В архив включён справочник Camunda 7 `references/camunda-knowledge-snapshot.md`; скилл читает его целиком в каждом запуске, с MCP или без него.
 
 **Желательно:**
 - **Встроенный `xlsx` скилл** — обычно уже активен по умолчанию в claude.ai. Нужен для выгрузки Excel-спецификации.
+- **Context7 MCP** (`https://mcp.context7.com/mcp`, библиотека `/websites/camunda_manual`) — сторонний сервер документации. Скилл обращается к нему только на шаге 5 и только по элементам, которых в справочнике нет или которые описаны там кратко (ad-hoc и transaction subprocess, complex gateway, conditional events, compensation throw). За запуск не больше 3 запросов документации и 1 поиска библиотеки; в запрос идут только названия элементов BPMN и атрибутов Camunda, текст вашего процесса не уходит. Принимаются только фрагменты со страниц `docs.camunda.org/manual/7.24/` и `/manual/latest/`. Правила справочника с пометкой «проверено движком» фрагмент Context7 не отменяет.
 
-**Что происходит в degraded mode (MCP недоступен, скилл работает на snapshot):**
-- Генерация XML, валидация, Excel-экспорт идут как обычно
-- Перед вопросом одобрения схемы скилл явно предупреждает, что использован snapshot
-- В заголовке XML указано `<!-- Camunda knowledge: snapshot v1.0 (2026-04-26) -->`
-- Перед prod-деплоем рекомендуется активировать MCP и перегенерировать, либо свериться с live docs вручную
+**Как скилл сообщает об источнике.** В начале XML всегда стоит один из трёх комментариев:
+- `<!-- Camunda knowledge: snapshot v1.0 (2026-04-26) + Context7 /websites/camunda_manual, queries: N (...) -->` — Context7 использован;
+- `<!-- Camunda knowledge: snapshot v1.0 (2026-04-26); Context7 connected, no queries needed -->` — подключён, но справочника хватило;
+- `<!-- Camunda knowledge: snapshot v1.0 (2026-04-26) only; Context7 unavailable (...) -->` — не подключён, ошибка или лимит. Скилл не останавливается и перед вопросом об одобрении схемы предупреждает, что работал только по справочнику.
+
+### Подключение Context7
+
+- **claude.ai:** Settings → Connectors. Найдите Context7 в каталоге коннекторов и подключите. Если в каталоге его нет: Add custom connector, URL `https://mcp.context7.com/mcp`. На плане Free можно добавить только один свой коннектор.
+- **Claude Code:** `claude mcp add --scope user --transport http context7 https://mcp.context7.com/mcp`. Без ключа действует небольшой лимит по IP; с бесплатным ключом с context7.com добавьте `--header "CONTEXT7_API_KEY: <ваш ключ>"`.
+
+**Проверка подключения.** Спросите Claude: «Context7: что делает атрибут camunda:initiator в Camunda 7? Укажи адрес страницы». В ответе должна быть страница `https://docs.camunda.org/manual/7.24/...`. Если её нет, скилл всё равно работает по встроенному справочнику.
 
 ## Установка
 
 1. Скачайте `bpmn-process-modeler.skill`
 2. В claude.ai: **Settings → Capabilities → Skills → Upload skill**
 3. Выберите файл `.skill` — он развернётся автоматически
-4. Активируйте **Camunda MCP** в **Settings → Connectors** (URL: `https://camunda-docs.mcp.kapa.ai`)
+4. По желанию подключите **Context7** (см. «Подключение Context7» выше)
 5. Убедитесь, что **xlsx** скилл активен (обычно включён по умолчанию)
 
 После установки скилл будет триггериться автоматически — отдельно его вызывать не нужно.
@@ -146,7 +151,7 @@ Clarification Wizard — шаг перед генерацией BPMN. Он ищ�
 ## Как работает внутри (11 шагов)
 
 0. **Классификация входа** — text-only, mixed input, zeebe namespace, unsupported format или invalid XML
-1. **Загрузка документации Camunda** через MCP — синтаксис BPMN, extension-элементы, паттерны пулов, аннотации, сабпроцессы
+1. **Чтение справочника Camunda 7** целиком — синтаксис BPMN, extension-элементы, паттерны пулов, аннотации, сабпроцессы; проверка, подключён ли Context7
 1.5. **Clarification Wizard** — уточнение недостающих фактов или явные `⚠ Допущение:` annotations
 2. **Классификация процесса** — отрасль, участники, активности, события, шлюзы, артефакты
 3. **Выбор топологии** по правилу: несколько организаций → collaboration с пулами; один бизнес с ролями → пул с лэйнами; один актёр → плоский процесс
@@ -165,7 +170,7 @@ bpmn-process-modeler/
 ├── SKILL.md                             — основная логика скилла
 └── references/
     ├── bpmn-patterns.md                 — 10 готовых XML-паттернов (approval loop, 4-eyes, параллельное согласование, таймерная эскалация, компенсация, B2B-обмен сообщениями, DMN, event-based gateway, documentation pattern, glossary annotation pattern)
-    ├── camunda-knowledge-snapshot.md    — fallback-snapshot Camunda docs на случай недоступности MCP (~1170 строк, версия 1.0 от 2026-04-26); BPMN 2.0 + Camunda 7 extensions + DI + best practices + методология построения (happy path first, explicit modeling, декомпозиция, anti-patterns)
+    ├── camunda-knowledge-snapshot.md    — основной справочник Camunda 7, читается целиком в каждом запуске, с оглавлением и пометками «проверено движком» (~1240 строк, версия 1.0 от 2026-04-26); BPMN 2.0 + Camunda 7 extensions + DI + best practices + методология построения (happy path first, explicit modeling, декомпозиция, anti-patterns)
     ├── industry-patterns/               — отраслевые паттерны, по одному файлу на domain; модель читает ТОЛЬКО соответствующий файл на Step 2
     │   ├── fintech-patterns.md          — 17 процессов: KYC / KYB / Seller KYB / BaaS onboarding / Payment auth / 3DS / P2P / Chargeback / Refund / BNPL / Collection / Leasing / Factoring / Seller lending / RBF (Merchant Cash Advance) / Settlement-payout / Regulatory reporting
     │   ├── marketplace-patterns.md      — 5 процессов: Order-to-cash / Returns / Pick-Pack-Ship / Seller discovery / Cross-border marketplace
@@ -192,7 +197,7 @@ bpmn-process-modeler/
 - **Camunda 7 executability** — для User Tasks: `camunda:assignee` / `camunda:candidateGroups`; для Service Tasks: `camunda:type="external"` + `camunda:topic` либо `camunda:delegateExpression`; для Business Rule Tasks: `camunda:decisionRef`
 - **Excel совпадает с XML byte-for-byte** — 9 проверок сверки прогоняются перед выдачей файла; любые расхождения фиксируются в статус-отчёте
 - **Весь Excel на русском** — категории, приоритеты, типы элементов переведены; латиница только для whitelist (аббревиатуры, бренды, валюты, ISO durations, технические BPMN IDs в скрытых колонках)
-- **Отказоустойчивость при недоступности MCP** — скилл продолжает работать на локальном snapshot (`references/camunda-knowledge-snapshot.md`) с явным предупреждением в выводе; HALT только при повреждённом архиве
+- **Работа без внешних сервисов** — основной источник правил встроенный справочник (`references/camunda-knowledge-snapshot.md`); Context7 только сверяет редкие элементы, а без него скилл предупреждает об этом в выводе; HALT только при повреждённом архиве
 
 ## Чего скилл НЕ делает
 
@@ -209,7 +214,7 @@ bpmn-process-modeler/
 - **Платформа.** Только Camunda 7 Platform. Camunda 8 / Zeebe, Flowable, Activiti, jBPM, Bonita — не поддерживаются.
 - **BPMN coverage.** Покрываются задачи (все подтипы), события (все стандартные), шлюзы (XOR / AND / OR / event-based), подпроцессы (embedded / event / call activity), data objects/stores. НЕ покрываются: BPMN Choreography diagrams, BPMN Conversations, ad-hoc subprocesses (экспериментально), transaction subprocesses.
 - **Объём iterations.** Для сложных процессов (15+ узлов, 3+ уровня иерархии, 5+ пулов) — может потребоваться 2–3 итерации правок перед получением корректного результата.
-- **MCP-предпочтение.** Camunda MCP — предпочтительный источник live-документации; при его недоступности скилл переходит в degraded mode на локальный snapshot (подробнее в секции «Требования»). Snapshot обновляется вручную — инструкция ниже.
+- **Справочник обновляется вручную.** Context7 сверяет только отдельные редкие элементы, остальное скилл берёт из встроенного справочника (подробнее в секции «Требования»). Инструкция по обновлению ниже.
 
 ## Refresh snapshot procedure
 
@@ -218,16 +223,17 @@ bpmn-process-modeler/
 **Как обновить:**
 
 1. Проверить дату в шапке snapshot-файла (`snapshot_date`).
-2. Если > 6 месяцев — открыть чат с Claude, где активен Camunda MCP.
+2. Если > 6 месяцев — открыть чат с Claude, где подключён Context7.
 3. Сказать: «Обнови snapshot Camunda knowledge. Сохрани новую версию в `references/camunda-knowledge-snapshot.md`. Увеличь `snapshot_version` и `snapshot_date`.»
-4. Claude пройдётся по разделам snapshot'а, сверит каждый с live MCP-ответом, обновит изменившиеся куски и увеличит версию.
-5. Пересобрать `.skill` архив и перераспространить.
+4. Claude пройдётся по разделам snapshot'а, сверит каждый с Context7 (`query-docs`, библиотека `/websites/camunda_manual`, только страницы `docs.camunda.org/manual/7.24/`), обновит изменившиеся куски и увеличит версию. Оглавление в начале файла обновляется вместе с заголовками.
+5. Каждый изменённый пример XML и каждое правило с пометкой «проверено движком» перепроверить деплоем и запуском на движке Camunda 7.24 с настройками по умолчанию.
+6. Пересобрать `.skill` архив и перераспространить.
 
 Следующее плановое обновление: см. `maintenance_note` в заголовке snapshot-файла.
 
 ## Troubleshooting / FAQ
 
-**Camunda MCP не подключается.** Проверьте в Settings → Connectors, что URL указан точно: `https://camunda-docs.mcp.kapa.ai`. Перезапустите чат, иногда connector-сессия истекает. Если проблема сохраняется — убедитесь, что у вас актуальный план Claude.ai (MCP доступен на Pro и выше). **Если MCP недоступен — скилл продолжит работать на локальном snapshot** (`references/camunda-knowledge-snapshot.md`), но перед prod-деплоем рекомендуется активировать MCP и перегенерировать XML, либо свериться с live docs. Скилл явно предупредит в выводе, когда работает в degraded mode.
+**Context7 не подключается.** Проверьте в Settings → Connectors, что URL указан точно: `https://mcp.context7.com/mcp`, и задайте контрольный вопрос из раздела «Подключение Context7». Перезапустите чат, иногда сессия коннектора истекает. **Без Context7 скилл продолжает работать по встроенному справочнику** и предупреждает об этом перед вопросом об одобрении схемы. Перед деплоем проверьте схему на тестовом движке Camunda 7 или в Camunda Modeler 7.x.
 
 **XML не открывается в Camunda Modeler — «пустой холст».** Обычно означает проблему с BPMN DI. Запросите у Claude: «Проверь DI в XML — все ли узлы имеют BPMNShape?». Скилл пересоберёт DI-секцию. Если проблема сохраняется — приложите XML и скриншот Modeler в чат, Claude попросит фрагмент ошибки.
 
@@ -251,6 +257,18 @@ bpmn-process-modeler/
 Рекомендуется итерировать на 2–3 реальных процессах из своей предметной области перед тем, как отдавать коллегам.
 
 ## Changelog
+
+### v2.4.0 — 10 декабря 2026
+
+Справочник Camunda 7 стал основным источником, Context7 вместо Kapa.
+
+- Встроенный справочник `references/camunda-knowledge-snapshot.md` читается целиком на шаге 1 в каждом запуске, с MCP или без него. В начало добавлено оглавление, шапка переписана: файл больше не запасной.
+- Семь правил справочника помечены «проверено движком» с названием мутации или прогона на Camunda 7.24: срок хранения истории, `calledElement`, `camunda:collection`, условия JUEL, две проверки развилок XOR, порядок аннотаций, `camunda:initiator`. Фрагмент документации их не отменяет.
+- Kapa MCP (`camunda-docs.mcp.kapa.ai`) убран: он отвечал по Camunda 8. Необязательный источник теперь Context7, библиотека `/websites/camunda_manual`. Скилл обращается к нему на шаге 5 и при починке проверки 5, только по элементам, которых в справочнике нет или которые описаны кратко. За запуск не больше 3 запросов `query-docs` и 1 поиска `resolve-library-id`; в запросах только названия элементов и атрибутов; принимаются только фрагменты с `docs.camunda.org/manual/7.24/` и `/manual/latest/`.
+- Три состояния источника и три комментария в начале XML: Context7 использован, подключён, но не понадобился, недоступен. Без Context7 скилл не останавливается и предупреждает об этом на шаге 7.
+- Frontmatter: убраны `requires_mcp` и `snapshot_expiry`, добавлено стандартное поле `compatibility`.
+- README: раздел «Требования», подключение Context7 в claude.ai и Claude Code, контрольный вопрос, процедура обновления справочника. SECURITY: угрозы стороннего источника и что уходит в Context7.
+- Тесты: новый `tests/release/test_docs_source.py` (нет Kapa в архиве, контракт текста, пометки «проверено движком», оглавление); проверка срока снапшота в `test_metadata.py` заменена проверкой, что поля `snapshot_expiry` нет.
 
 ### v2.3.2 — 10 декабря 2026
 

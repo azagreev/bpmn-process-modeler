@@ -236,12 +236,11 @@ class MetadataTests(unittest.TestCase):
 
     def test_snapshot_metadata_is_valid(self):
         frontmatter = parse_skill_frontmatter()
-        for key in ("snapshot_version", "snapshot_date", "snapshot_expiry"):
+        for key in ("snapshot_version", "snapshot_date"):
             self.assertIn(key, frontmatter)
-
-        snapshot_date = date.fromisoformat(frontmatter["snapshot_date"])
-        snapshot_expiry = date.fromisoformat(frontmatter["snapshot_expiry"])
-        self.assertLess(snapshot_date, snapshot_expiry)
+        # The reference is read in every run and has no expiry date (v2.4.0).
+        self.assertNotIn("snapshot_expiry", frontmatter)
+        date.fromisoformat(frontmatter["snapshot_date"])
 
 
 if __name__ == "__main__":

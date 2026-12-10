@@ -5,17 +5,45 @@ snapshot_version: 1.0
 snapshot_date: 2026-04-26
 source: docs.camunda.io, Camunda 7 Platform documentation + Best Practices + bpmnlint rules
 target_platform: Camunda 7 (Platform)
-maintenance_note: Refresh recommended every 6 months. Next refresh due: 2026-10-26.
+maintenance_note: Refresh recommended every 6 months, see refresh_procedure.
 refresh_procedure: See README.md section "Refresh snapshot procedure"
 ```
 
-**Назначение.** Этот файл — fallback на случай, когда Camunda MCP (`https://camunda-docs.mcp.kapa.ai`) временно недоступен. Содержит курированную выжимку критических знаний из Camunda docs для генерации корректного Camunda 7 BPMN 2.0 XML. При активном MCP используется живая документация; этот файл — страховка.
+**Назначение.** Этот файл — основной справочник скилла по Camunda 7. Скилл читает его целиком на шаге 1 в каждом запуске, с MCP или без него. Context7 (библиотека `/websites/camunda_manual`) используется только для сверки отдельных элементов на шаге 5, в пределах лимита из `SKILL.md`.
+
+**Пометка «проверено движком».** Правило с такой пометкой подтверждено деплоем и запуском XML на встроенном движке Camunda 7.24.0 с настройками по умолчанию; в пометке названа мутация (испорченный пример, который движок отклонил) или прогон. Фрагмент Context7 такое правило не отменяет: расхождение показывается в отчёте проверки.
 
 **Что покрыто полностью (hybrid glass, production-grade):** базовая XML-структура, все типы задач с extension elements, все типы событий, все шлюзы, subprocesses, collaboration, DI-координаты и размеры, textAnnotation. Часто используемые элементы (~95% финтех-кейсов).
 
-**Что покрыто в minimum-формате (base rules only):** ad-hoc subprocess, transaction subprocess, complex gateway, conditional events, compensation throw event. Редко используемые — базовый синтаксис + ссылка на live docs.
+**Что покрыто в minimum-формате (base rules only):** ad-hoc subprocess, transaction subprocess, complex gateway, conditional events, compensation throw event. Редко используемые — базовый синтаксис; если такой элемент есть в процессе, скилл сверяет его с Context7 на шаге 5.
 
-**Что не покрыто:** domain-specific примеры (Payment auth compensation и т.п.) — в degraded mode модель опирается на собственные `industry-patterns/fintech-patterns.md` и другие industry-файлы.
+**Что не покрыто:** domain-specific примеры (Payment auth compensation и т.п.) — модель опирается на собственные `industry-patterns/fintech-patterns.md` и другие industry-файлы.
+
+---
+
+## Оглавление
+
+Прочитай все разделы ниже, файл длинный:
+
+- 1. Корневая XML-структура
+- 2. Задачи (Tasks)
+- 3. События (Events)
+- 4. Шлюзы (Gateways)
+- 5. Subprocesses
+- 6. Collaboration (пулы и лэйны)
+- 7. BPMN DI (визуализация)
+- 8. Text Annotation и Association
+- 9. Camunda 7 Extension Elements (обзорно)
+- 10. Error Events (подробнее)
+- 11. Message Events (подробнее)
+- 12. Timer Events (подробнее)
+- 13. Compensation
+- 14. Best Practices (по Camunda docs)
+- 15. Зарезервированные слова JUEL (не использовать как имена переменных)
+- 16. Частые ошибки деплоя
+- 17. Whitelist технических токенов (для консистентности с language conformance check)
+- 18. Методология построения диаграмм
+- Приложение — источники
 
 ---
 
@@ -61,6 +89,9 @@ refresh_procedure: See README.md section "Refresh snapshot procedure"
 - Атрибут `modeler:executionPlatform="Camunda Cloud"` (только для C8)
 
 **Уникальность ID.** Каждый атрибут `id` во всём документе должен быть уникальным. Дубликаты → Camunda Engine возвращает `DUPLICATE_ID` при деплое.
+
+
+> проверено движком: мутация `e_no_historyTimeToLive` — без `camunda:historyTimeToLive` деплой отклонён (ENGINE-12018).
 
 ---
 
@@ -212,6 +243,8 @@ Assignment-атрибуты (`camunda:assignee`, `camunda:candidateUsers`, `camu
 
 **Обязательно:** `calledElement` — ID другого process definition для вызова. Без него деплой отклонён: `Missing attribute 'calledElement' or 'caseRef'`. Если процесса с таким ключом нет, ошибка возникнет при исполнении: `no processes deployed with key '…'`.
 
+> проверено движком: мутация `e_camunda_calledElement` — с `camunda:calledElement` вместо `calledElement` деплой отклонён (`Missing attribute 'calledElement' or 'caseRef'`).
+
 **`camunda:calledElementBinding`:** `latest` (default) / `deployment` / `version`.
 
 ---
@@ -226,6 +259,16 @@ Assignment-атрибуты (`camunda:assignee`, `camunda:candidateUsers`, `camu
   <bpmn:outgoing>Flow_Out</bpmn:outgoing>
 </bpmn:startEvent>
 ```
+
+**Инициатор процесса.** Если выражение использует `${initiator}` (например, `camunda:assignee="${initiator}"`), на стартовом событии уровня процесса (не подпроцесса) ставится `camunda:initiator="initiator"`:
+```xml
+<bpmn:startEvent id="StartEvent_Request" name="Заявка создана" camunda:initiator="initiator">
+  <bpmn:outgoing>Flow_Out</bpmn:outgoing>
+</bpmn:startEvent>
+```
+Движок записывает в переменную пользователя, от имени которого запущен процесс. Без аутентифицированного пользователя она пустая, и задача создаётся без исполнителя, поэтому рядом ставится «⚠ Допущение: процесс запускает аутентифицированный пользователь — иначе задача создаётся без исполнителя».
+
+> проверено движком: прогон входа A (командировка) на движке 7.24.0 — без `camunda:initiator` старт отклонён: `Unknown property used in expression: ${initiator}. Cause: Cannot resolve identifier 'initiator'`.
 
 **Message Start Event (триггер — сообщение):**
 ```xml
@@ -432,6 +475,10 @@ Assignment-атрибуты (`camunda:assignee`, `camunda:candidateUsers`, `camu
 - На остальных — `<conditionExpression xsi:type="bpmn:tFormalExpression">${...}</bpmn:conditionExpression>`.
 - Спецсимволы в expression экранируются: `<` → `&lt;`, `>` → `&gt;`, `&` → `&amp;`.
 
+> проверено движком: мутация `e_feel_style_condition` — условие в записи Camunda 8 (`= …`) деплоится, но экземпляр падает: `condition expression returns non-Boolean`. Условия только JUEL `${…}`.
+
+> проверено движком: мутации `e_xor_flows_without_conditions` и `e_default_flow_has_condition` — ветвь XOR без условия, не помеченная как `default`, и `default`-ветвь с условием: деплой отклонён.
+
 **Именование:** XOR — вопрос («Решение по заявке», «Одобрено?»). Метки на стрелках — ответы («Одобрено», «Отказ», «Ручная»).
 
 ### 4.2 Parallel Gateway (AND) — все пути одновременно
@@ -561,6 +608,8 @@ Assignment-атрибуты (`camunda:assignee`, `camunda:candidateUsers`, `camu
 **Обязательно:**
 - `isSequential="true"` или `"false"` — явно (по дефолту false)
 - `camunda:collection` — expression на process variable с коллекцией, ИЛИ `<bpmn:loopCardinality>N</bpmn:loopCardinality>` для фиксированного числа итераций
+
+> проверено движком: мутация `e_multiInstance_inputCollection` — атрибут `inputCollection` (Camunda 8) не проходит схему при деплое (cvc-complex-type.3.2.2).
 - `camunda:elementVariable` — имя локальной переменной для текущего элемента (опционально, но полезно)
 - `<bpmn:completionCondition>` — опционально, «первый выполнил — все завершены»
 
@@ -576,7 +625,7 @@ Assignment-атрибуты (`camunda:assignee`, `camunda:candidateUsers`, `camu
 
 **Transaction** (`<transaction>`) — для ACID-транзакций с compensation. Специфический случай, минимум: `<bpmn:transaction method="compensate">...</bpmn:transaction>`.
 
-Обе конструкции — если встретились, подтягивай live docs через MCP (в degraded mode используй только общие BPMN-правила).
+Обе конструкции — если встретились, сверь с Context7 на шаге 5; без Context7 применяй общие правила BPMN и ставь «⚠ Уточнить».
 
 ---
 
@@ -744,6 +793,9 @@ Assignment-атрибуты (`camunda:assignee`, `camunda:candidateUsers`, `camu
 - Каждая textAnnotation имеет уникальный id
 - Association с уникальным id + sourceRef (узел) + targetRef (textAnnotation)
 - Без BPMNShape + BPMNEdge в DI — аннотация не отрисуется
+- `textAnnotation` и `association` идут последними детьми `<bpmn:process>` (или `subProcess`), после всех узлов и `sequenceFlow`: такой порядок требует BPMN20.xsd
+
+> проверено движком: мутация `e_annotation_before_flow_nodes` — `textAnnotation` перед узлами: деплой отклонён (cvc-complex-type.2.4.a).
 
 ---
 
@@ -1067,7 +1119,7 @@ Whitelist синхронизирован с `excel-spec-template.md` и `annotat
 
 ## 18. Методология построения диаграмм
 
-Этот раздел — не синтаксис, а **как** подходить к задаче с BPMN-точки зрения. Остальные разделы snapshot отвечают «какие теги использовать»; этот отвечает «в каком порядке принимать решения». Критически важен в degraded mode, когда Camunda MCP недоступен и модель не может консультироваться с живой документацией.
+Этот раздел — не синтаксис, а **как** подходить к задаче с BPMN-точки зрения. Остальные разделы snapshot отвечают «какие теги использовать»; этот отвечает «в каком порядке принимать решения». Применяется в каждом запуске; Context7 по этим вопросам не запрашивается.
 
 ### 18.1 Happy path first
 
@@ -1184,4 +1236,4 @@ Whitelist синхронизирован с `excel-spec-template.md` и `annotat
 - `docs.camunda.io/docs/components/modeler/reference/modeling-guidance/rules/` — bpmnlint rules (called-element, element-type, error-reference, escalation-reference, feel, message-reference, no-loop)
 - Camunda 7 User Guide — extension elements, runtime attributes
 
-Для актуальных живых данных используй `search_camunda_knowledge_sources` через MCP. Этот файл — страховка на случай недоступности MCP.
+Сверка отдельных элементов с живой документацией — через Context7 `query-docs` с библиотекой `/websites/camunda_manual` на шаге 5 (правила и лимит в `SKILL.md`). Этот файл читается всегда и остаётся основным источником.

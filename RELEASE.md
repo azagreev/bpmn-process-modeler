@@ -28,6 +28,27 @@ Release tags must be signed with an SSH signing key registered on the releasing 
 
 ## Pre-release checklist
 
+### v2.4.0 — 2026-12-10
+
+Release scope: the Camunda 7 reference is read in full in every run; Context7
+(`/websites/camunda_manual`) replaces Kapa as an optional source; seven
+engine-verified rules are marked; `snapshot_expiry` and `requires_mcp` removed.
+
+Required local checks:
+- `python3 -m unittest discover -s tests/release -v` — all tests pass,
+  including the new module `tests/release/test_docs_source.py`.
+- Manual gate П0б.5 (engine): control inputs A, B and C are generated without
+  Context7 (and with it, where a session with the connector is available) and
+  run on an embedded Camunda 7.24 engine with the default configuration:
+  every file deploys, every scenario completes, `camunda:initiator` is not
+  passed; the protocol records the mode, number of Context7 queries, variables
+  passed, stubbed called processes and forced timers.
+- Probe П0б.2 (claude.ai): Context7 connects, the tool name matches `SKILL.md`,
+  control questions return pages from `docs.camunda.org/manual/7.24/`.
+
+New test module:
+- `tests/release/test_docs_source.py`
+
 ### v2.3.2 — 2026-12-10
 
 Release scope: generation rules fix for Camunda 7.20+ default engine config
