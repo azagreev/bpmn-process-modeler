@@ -203,17 +203,14 @@ Assignment-атрибуты (`camunda:assignee`, `camunda:candidateUsers`, `camu
 ```xml
 <bpmn:callActivity id="CallActivity_RunKYC" name="Провести KYC"
                    calledElement="KYCProcess"
-                   camunda:calledElementBinding="latest"
-                   camunda:calledElementVersion=""
-                   camunda:calledElementTenantId=""
-                   camunda:variableMappingClass=""
-                   camunda:inheritVariables="true">
+                   camunda:calledElementBinding="latest">
+  <!-- Не ставить пустые camunda:variableMappingClass="" / calledElementVersion="": пустой класс валит исполнение (ENGINE-09008). Передача переменных — через <camunda:in variables="all"/> в extensionElements -->
   <bpmn:incoming>Flow_In</bpmn:incoming>
   <bpmn:outgoing>Flow_Out</bpmn:outgoing>
 </bpmn:callActivity>
 ```
 
-**Обязательно:** `calledElement` — ID другого process definition для вызова. Без него runtime error `Cannot resolve called element`.
+**Обязательно:** `calledElement` — ID другого process definition для вызова. Без него деплой отклонён: `Missing attribute 'calledElement' or 'caseRef'`. Если процесса с таким ключом нет, ошибка возникнет при исполнении: `no processes deployed with key '…'`.
 
 **`camunda:calledElementBinding`:** `latest` (default) / `deployment` / `version`.
 
@@ -1033,25 +1030,22 @@ Assignment-атрибуты (`camunda:assignee`, `camunda:candidateUsers`, `camu
 
 ---
 
-## 15. FEEL Reserved Words (не использовать как var names)
+## 15. Зарезервированные слова JUEL (не использовать как имена переменных)
 
-```
-true, false, null, function, if, then, else, for, between, instance, of
-```
-
-Попытка использовать как variable name → runtime error. Переименовать: `isActive`, `isDeleted` вместо `true`/`false`.
+Условия и выражения в Camunda 7 — JUEL `${…}`. Зарезервированы: `and`, `or`, `not`, `eq`, `ne`, `lt`, `gt`, `le`, `ge`, `div`, `mod`, `empty`, `instanceof`, `true`, `false`, `null`. Например, `${div == 1}` или `${empty == 1}` валят деплой (`ENGINE-01009 … syntax error`). Список FEEL (`function`, `between`, `instance` …) к Camunda 7 не относится. Переименовать: `isActive`, `divisionCode` и т. п.
 
 ---
 
 ## 16. Частые ошибки деплоя
 
 - `Duplicate ID` — несколько узлов с одинаковым id
-- `Cannot resolve called element` — callActivity без `calledElement` или ссылка на несуществующий process
+- `Missing attribute 'calledElement' or 'caseRef'` — callActivity без `calledElement` (или с `camunda:calledElement`); ссылка на несуществующий процесс — при исполнении `no processes deployed with key '…'`
+- `ENGINE-12018 History Time To Live (TTL) cannot be null` — executable process без `camunda:historyTimeToLive` (7.20+, по умолчанию)
+- `cvc-complex-type.2.4.a` — нарушен порядок детей по BPMN20.xsd (например, `textAnnotation` перед узлами)
 - `DEPLOYMENT: No topic defined on service task` — serviceTask external без `camunda:topic`
 - `Error with id 'X' not found` — errorEventDefinition ссылается на не-объявленный error
 - `No default flow on gateway` — XOR/inclusive без `default="Flow_id"`, и ни одно условие не сработало
-- `Straight-through processing loop` — цикл в процессе без разрывателя (userTask/timer/receiveTask). Добавить разрыватель.
-- `Reserved words in FEEL expressions` — see раздел 15
+- `ENGINE-01009 … syntax error` — зарезервированное слово JUEL как имя переменной, см. раздел 15
 
 ---
 
