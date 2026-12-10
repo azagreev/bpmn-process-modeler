@@ -28,7 +28,24 @@ Release tags must be signed with an SSH signing key registered on the releasing 
 
 ## Pre-release checklist
 
-### v2.3.1 — release date TBD
+### v2.3.2 — 2026-12-10
+
+Release scope: generation rules fix for Camunda 7.20+ default engine config
+(historyTimeToLive, JUEL conditions, XOR default flow, BPMN20.xsd child order,
+calledElement, initiator, one process per pool). No new test modules.
+
+Required local checks:
+- `python3 -m unittest discover -s tests/release -v` — all tests pass.
+- Manual gate П0.4 (engine): three control inputs from the change plan
+  (business trip, supplier onboarding, change management) are generated with
+  this version and run on an embedded Camunda 7.24 engine with the default
+  configuration (`enforceHistoryTimeToLive=true`):
+  - every file deploys;
+  - every scenario instance completes; `camunda:initiator` is not passed;
+  - the protocol records the variables passed, stubbed called processes and
+    forced timers.
+
+### v2.3.1 — 2026-04-27
 
 Release scope: documentation hygiene patch (no behavior changes).
 
