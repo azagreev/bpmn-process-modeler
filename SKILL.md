@@ -169,11 +169,11 @@ Apply the 7 ± 2 readability rule:
   - **Level 1 (drill-down)**: the detailed tasks, events, and gateways of each phase live INSIDE its `<subProcess>` element (child elements), starting with its own `<startEvent>` and ending with its own `<endEvent>`. An empty `<subProcess>` is rejected by the Camunda 7 engine (`subProcess must define a startEvent element`).
 - Otherwise → **flat single diagram**. State explicitly: «Иерархическая декомпозиция не нужна — процесс укладывается в один уровень.»
 
-For hierarchical models, produce ONE `.bpmn` file with ONE `<process>`:
+For hierarchical models, produce ONE `.bpmn` file. It has one `<process>` per modeled pool (a flat or single-pool model has exactly one; in a collaboration every pool with its own activities keeps its own `<process>`, as in Step 3), and the hierarchy is built INSIDE each pool's process:
 
-- The `<process>` holds the Level 0 nodes; each collapsed `<subProcess>` holds its Level 1 nodes and flows as children.
-- DI: the first `<bpmndi:BPMNDiagram>` has a `BPMNPlane` with `bpmnElement="<process id or collaboration id>"` and draws Level 0 only (the collapsed subprocess is a `100x80` shape with `isExpanded="false"`). Then add one more `<bpmndi:BPMNDiagram>` per collapsed subprocess, with `<bpmndi:BPMNPlane id="<subProcessId>_plane" bpmnElement="<subProcessId>">` containing the shapes and edges of that subprocess's children. This is how Camunda Modeler (bpmn-js) stores drill-down levels.
-- Do NOT split levels into separate `<process>` elements or files and do NOT reference them from an empty `<subProcess>`. If a phase must be a reusable separate process, model it as `<callActivity calledElement="<process id>">` (plain BPMN attribute, not `camunda:calledElement`) and deliver the called process with its own `camunda:historyTimeToLive`.
+- Each `<process>` holds its Level 0 nodes; each collapsed `<subProcess>` holds its Level 1 nodes and flows as children.
+- DI: the first `<bpmndi:BPMNDiagram>` has a `BPMNPlane` with `bpmnElement="<process id or collaboration id>"` and draws Level 0 of all pools only (the collapsed subprocess is a `100x80` shape with `isExpanded="false"`). Then add one more `<bpmndi:BPMNDiagram>` per collapsed subprocess, with `<bpmndi:BPMNPlane id="<subProcessId>_plane" bpmnElement="<subProcessId>">` containing the shapes and edges of that subprocess's children. This is how Camunda Modeler (bpmn-js) stores drill-down levels.
+- Do NOT split the levels of one pool into separate `<process>` elements or files and do NOT reference them from an empty `<subProcess>`. If a phase must be a reusable separate process, model it as `<callActivity calledElement="<process id>">` (plain BPMN attribute, not `camunda:calledElement`) and deliver the called process with its own `camunda:historyTimeToLive`.
 
 ### Step 5 — Generate BPMN 2.0 XML
 
