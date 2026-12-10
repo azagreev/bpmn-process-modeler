@@ -2,14 +2,14 @@
 
 ## 1. Purpose
 
-Classify user input before generation into one of 5 routing scenarios for v2.3.0.
+Classify user input before generation into one of 5 routing scenarios.
 
 Step 0 runs before Camunda knowledge loading and before any BPMN XML is generated.
 It decides whether the skill can continue in Generate mode, should continue with
 reuse-ID behavior, or must reject the input with a clear explanation.
 
 Variant C keeps a single Generate mode. Validate and Fix are intentionally deferred
-to v2.4.0, so Step 0 never routes into a separate Validate or Fix workflow.
+to a later version, so Step 0 never routes into a separate Validate or Fix workflow.
 
 ## 2. Detection heuristics
 
@@ -139,7 +139,7 @@ Empty input. Provide a process description or BPMN file.
 ### 4.2 XML without explicit "update" trigger
 
 In Variant C, route to Generate with reuse-ID by default. Do not ask whether the
-user wants Validate or Fix mode because these modes are not implemented in v2.3.0.
+user wants Validate or Fix mode because these modes are not implemented yet.
 
 ### 4.3 Multiple .bpmn files attached
 
@@ -153,7 +153,7 @@ route to Generate with reuse-ID when BPMN/XML is present.
 Required response pattern:
 
 ```text
-Validate/Fix mode is planned for v2.4.0. In v2.3.0 I can regenerate the BPMN
+Validate/Fix mode is planned for a later version. For now I can regenerate the BPMN
 with reuse-ID rules and preserve existing IDs where appropriate.
 ```
 
