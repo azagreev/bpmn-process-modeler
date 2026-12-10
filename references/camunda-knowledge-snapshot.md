@@ -37,8 +37,9 @@ refresh_procedure: See README.md section "Refresh snapshot procedure"
     exporter="bpmn-process-modeler skill"
     exporterVersion="2.0">
 
-  <bpmn:process id="Process_1" name="..." isExecutable="true">
-    <!-- Flow nodes здесь -->
+  <bpmn:process id="Process_1" name="..." isExecutable="true" camunda:historyTimeToLive="P180D">
+    <!-- Порядок детей по BPMN20.xsd: laneSet → flow nodes и sequenceFlow → textAnnotation и association ПОСЛЕДНИМИ -->
+    <!-- camunda:historyTimeToLive обязателен в Camunda 7.20+ (иначе ENGINE-12018 при деплое) -->
   </bpmn:process>
 
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
@@ -202,17 +203,14 @@ Assignment-атрибуты (`camunda:assignee`, `camunda:candidateUsers`, `camu
 ```xml
 <bpmn:callActivity id="CallActivity_RunKYC" name="Провести KYC"
                    calledElement="KYCProcess"
-                   camunda:calledElementBinding="latest"
-                   camunda:calledElementVersion=""
-                   camunda:calledElementTenantId=""
-                   camunda:variableMappingClass=""
-                   camunda:inheritVariables="true">
+                   camunda:calledElementBinding="latest">
+  <!-- Не ставить пустые camunda:variableMappingClass="" / calledElementVersion="": пустой класс валит исполнение (ENGINE-09008). Передача переменных — через <camunda:in variables="all"/> в extensionElements -->
   <bpmn:incoming>Flow_In</bpmn:incoming>
   <bpmn:outgoing>Flow_Out</bpmn:outgoing>
 </bpmn:callActivity>
 ```
 
-**Обязательно:** `calledElement` — ID другого process definition для вызова. Без него runtime error `Cannot resolve called element`.
+**Обязательно:** `calledElement` — ID другого process definition для вызова. Без него деплой отклонён: `Missing attribute 'calledElement' or 'caseRef'`. Если процесса с таким ключом нет, ошибка возникнет при исполнении: `no processes deployed with key '…'`.
 
 **`camunda:calledElementBinding`:** `latest` (default) / `deployment` / `version`.
 
@@ -601,7 +599,7 @@ Assignment-атрибуты (`camunda:assignee`, `camunda:candidateUsers`, `camu
   <!-- черный ящик или полный процесс -->
 </bpmn:process>
 
-<bpmn:process id="Process_Bank" isExecutable="true">
+<bpmn:process id="Process_Bank" isExecutable="true" camunda:historyTimeToLive="P180D">
   <bpmn:laneSet id="LaneSet_Bank">
     <bpmn:lane id="Lane_Frontoffice" name="Фронт-офис">
       <bpmn:flowNodeRef>Task_ReceiveApp</bpmn:flowNodeRef>
@@ -805,7 +803,7 @@ Assignment-атрибуты (`camunda:assignee`, `camunda:candidateUsers`, `camu
 | `camunda:decisionRef` | businessRuleTask |
 | `camunda:mapDecisionResult` | businessRuleTask |
 | `camunda:resource` | scriptTask, businessRuleTask |
-| `camunda:calledElement` | callActivity |
+| `calledElement` (атрибут BPMN без префикса; `camunda:calledElementBinding`/`Version`/`TenantId` — с префиксом) | callActivity |
 
 * `manualTask` only if you deliberately keep that legacy modeling pattern.
 
@@ -958,15 +956,16 @@ Assignment-атрибуты (`camunda:assignee`, `camunda:candidateUsers`, `camu
   <bpmn:compensateEventDefinition/>
 </bpmn:boundaryEvent>
 
-<!-- Association boundary → handler -->
-<bpmn:association associationDirection="One"
-                  sourceRef="Boundary_Compensate"
-                  targetRef="Task_Refund"/>
 
 <!-- Triggering compensation (end event или throw event) -->
 <bpmn:endEvent id="EndEvent_Rollback">
   <bpmn:compensateEventDefinition activityRef="Task_Charge"/>
 </bpmn:endEvent>
+
+<!-- Association (ПОСЛЕДНЕЙ, после всех узлов: порядок по BPMN20.xsd) boundary → handler -->
+<bpmn:association associationDirection="One"
+                  sourceRef="Boundary_Compensate"
+                  targetRef="Task_Refund"/>
 ```
 
 **Правила:**
@@ -1031,25 +1030,22 @@ Assignment-атрибуты (`camunda:assignee`, `camunda:candidateUsers`, `camu
 
 ---
 
-## 15. FEEL Reserved Words (не использовать как var names)
+## 15. Зарезервированные слова JUEL (не использовать как имена переменных)
 
-```
-true, false, null, function, if, then, else, for, between, instance, of
-```
-
-Попытка использовать как variable name → runtime error. Переименовать: `isActive`, `isDeleted` вместо `true`/`false`.
+Условия и выражения в Camunda 7 — JUEL `${…}`. Зарезервированы: `and`, `or`, `not`, `eq`, `ne`, `lt`, `gt`, `le`, `ge`, `div`, `mod`, `empty`, `instanceof`, `true`, `false`, `null`. Например, `${div == 1}` или `${empty == 1}` валят деплой (`ENGINE-01009 … syntax error`). Список FEEL (`function`, `between`, `instance` …) к Camunda 7 не относится. Переименовать: `isActive`, `divisionCode` и т. п.
 
 ---
 
 ## 16. Частые ошибки деплоя
 
 - `Duplicate ID` — несколько узлов с одинаковым id
-- `Cannot resolve called element` — callActivity без `calledElement` или ссылка на несуществующий process
+- `Missing attribute 'calledElement' or 'caseRef'` — callActivity без `calledElement` (или с `camunda:calledElement`); ссылка на несуществующий процесс — при исполнении `no processes deployed with key '…'`
+- `ENGINE-12018 History Time To Live (TTL) cannot be null` — executable process без `camunda:historyTimeToLive` (7.20+, по умолчанию)
+- `cvc-complex-type.2.4.a` — нарушен порядок детей по BPMN20.xsd (например, `textAnnotation` перед узлами)
 - `DEPLOYMENT: No topic defined on service task` — serviceTask external без `camunda:topic`
 - `Error with id 'X' not found` — errorEventDefinition ссылается на не-объявленный error
 - `No default flow on gateway` — XOR/inclusive без `default="Flow_id"`, и ни одно условие не сработало
-- `Straight-through processing loop` — цикл в процессе без разрывателя (userTask/timer/receiveTask). Добавить разрыватель.
-- `Reserved words in FEEL expressions` — see раздел 15
+- `ENGINE-01009 … syntax error` — зарезервированное слово JUEL как имя переменной, см. раздел 15
 
 ---
 

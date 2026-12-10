@@ -37,9 +37,9 @@ except ET.ParseError as e:
 **Типовые ошибки:**
 - Отсутствие XML declaration в первой строке. Обязательно: `<?xml version="1.0" encoding="UTF-8"?>` — без этого ряд инструментов (в том числе Camunda Modeler некоторых версий) откажется открывать файл.
 - Незакрытые теги, несбалансированные кавычки в атрибутах.
-- Неэкранированные `<`, `>`, `&`, `"`, `'` в атрибутах (в названиях узлов на русском это редко, но в условиях шлюзов вроде `${amount > 1000}` и в FEEL-выражениях `= totalPrice > 100` — часто). Экранировать как `&lt;`, `&gt;`, `&amp;`, `&quot;`, `&apos;`.
+- Неэкранированные `<`, `>`, `&`, `"`, `'` в атрибутах (в названиях узлов на русском это редко, но в условиях шлюзов вроде `${amount > 1000}` — часто). Экранировать как `&lt;`, `&gt;`, `&amp;`, `&quot;`, `&apos;`.
 - Отсутствие namespace-декларации при использовании префикса (`bpmndi:BPMNDiagram` без объявления `xmlns:bpmndi`).
-- Для сложных FEEL-выражений со множеством спецсимволов можно использовать CDATA: `<bpmn:conditionExpression><![CDATA[= totalPrice > 100 and customer.type = "premium"]]></bpmn:conditionExpression>`. В этом случае экранирование не требуется.
+- Для сложных выражений со множеством спецсимволов можно использовать CDATA: `<bpmn:conditionExpression><![CDATA[${totalPrice > 100 && customer.type == "premium"}]]></bpmn:conditionExpression>`. В этом случае экранирование не требуется. Условия в Camunda 7 — только JUEL `${…}`; запись Camunda 8 `= …` движок C7 деплоит, но падает при исполнении.
 
 **Починка:** запустить форматтер (например `xmllint --format`), прочитать ошибку парсера, починить указанную строку.
 
@@ -111,13 +111,13 @@ BFS от каждого startEvent по исходящим `sequenceFlow`. Ес�
 | eventBasedGateway | N (только intermediate catch events как target) | 1 |
 
 **Типовые ошибки:**
-- XOR с 1 outgoing — бессмысленный, удалить или заменить sequenceFlow напрямую
+- XOR с 1 outgoing — бессмысленный, удалить или заменить sequenceFlow напрямую. Если у этой единственной ветки есть условие, деплой отклонён (`has only one outgoing sequence flow … not allowed to have a condition`)
 - AND split с 1 outgoing и 1 incoming — аналогично
 - eventBasedGateway, из которого идёт userTask — нарушение спецификации
 
-### 3e. Infinite loop detection (по bpmnlint `no-loop` rule)
+### 3e. Infinite loop detection — рекомендация (WARN), не блокирует проверку 3
 
-Camunda Engine отказывается деплоить процессы со straight-through processing loops — автоматическими циклами без human interaction, timer, или external event. Без перерыва цикл может вызвать endless execution и exhaust cluster resources.
+Это рекомендация, а не блокирующая проверка: движок Camunda 7 такие процессы деплоит (правило `no-loop` относится к Camunda 8). Риск — straight-through processing loops — автоматическими циклами без human interaction, timer, или external event. Без перерыва цикл может вызвать endless execution и exhaust cluster resources.
 
 Обнаружение: DFS по графу sequence flows, поиск циклов, проверка что в каждом цикле есть хотя бы один «разрыватель»: `userTask`, `manualTask`, `receiveTask`, intermediate catch event (timer / message / signal).
 
@@ -296,7 +296,7 @@ severity: ERROR
 | serviceTask / sendTask (internal) | `camunda:delegateExpression` ИЛИ `camunda:class` ИЛИ `camunda:expression` |
 | businessRuleTask | `camunda:decisionRef` + `camunda:resultVariable` |
 | scriptTask | `scriptFormat` + inline `<script>` ИЛИ `camunda:resource` |
-| callActivity | `camunda:calledElement` |
+| callActivity | `calledElement` (атрибут BPMN, без префикса `camunda:`) |
 
 ### 5a. Timer events — формат ISO 8601 или cron
 
@@ -330,7 +330,7 @@ Timer events обязаны иметь корректный `<timeDuration>`, `<
 | `camunda:decisionRef` | businessRuleTask |
 | `camunda:mapDecisionResult` | businessRuleTask |
 | `camunda:resource` | scriptTask, businessRuleTask |
-| `camunda:calledElement` | callActivity |
+| `calledElement` (без префикса, атрибут BPMN) | callActivity |
 
 * `manualTask` only if you deliberately keep that legacy modeling pattern.
 
@@ -355,7 +355,6 @@ ATTR_OWNERS = {
     'decisionRef': {'businessRuleTask'},
     'mapDecisionResult': {'businessRuleTask'},
     'resource': {'scriptTask', 'businessRuleTask'},
-    'calledElement': {'callActivity'},
 }
 
 def check_camunda_attr_compatibility(root):
@@ -391,12 +390,11 @@ def check_camunda_attr_compatibility(root):
 - Ссылается на `<bpmn:error errorRef="..."/>` (см. 3f)
 - Соответствующий `<bpmn:error>` имеет `errorCode` — без него catch event не сможет его поймать
 
-### 5d. FEEL reserved words в variables
+### 5d. Зарезервированные слова JUEL в именах переменных
 
-Нельзя использовать как имена переменных (из Camunda docs, Expression timeout rules):
-`true`, `false`, `null`, `function`, `if`, `then`, `else`, `for`, `between`, `instance`, `of`.
+Нельзя использовать как имена переменных в выражениях Camunda 7 (JUEL): `and`, `or`, `not`, `eq`, `ne`, `lt`, `gt`, `le`, `ge`, `div`, `mod`, `empty`, `instanceof`, `true`, `false`, `null`. Например, `${div == 1}` валит деплой с `ENGINE-01009 … syntax error`.
 
-Проверка: в expressions `${variable_name}` и FEEL `= variable_name`, переменные из output mappings — не должны совпадать с reserved words.
+Проверка: в выражениях `${variable_name}` и в output mappings переменные не совпадают с этими словами. FEEL-список (`function`, `between`, `instance` …) к Camunda 7 не относится.
 
 ### 5e. Multi-instance loop characteristics
 
@@ -405,7 +403,6 @@ def check_camunda_attr_compatibility(root):
 - Атрибут `isSequential` задан явно (`true` — sequential execution, `false` — parallel). Дефолт false, но полагаться на дефолт плохая практика.
 - Для Camunda 7: `camunda:collection` (expression на process variable, содержащую коллекцию) ОБЯЗАТЕЛЬНА, либо задан `loopCardinality` (фиксированное число итераций)
 - `camunda:elementVariable` опционально (имя локальной переменной для current element)
-- Если есть `outputCollection` — должна быть `outputElement` (expression, извлекающий результат из instance)
 - `completionCondition` опционально (для «первый закончил — все закончились»)
 
 ```xml
@@ -420,20 +417,25 @@ def check_camunda_attr_compatibility(root):
 ### 5f. Conditional events
 
 Если используются `<conditionalEventDefinition>` (редко, но встречается):
-- Обязателен дочерний `<condition>` с FEEL/JUEL-выражением
+- Обязателен дочерний `<condition>` с JUEL-выражением `${…}`
 - Выражение непустое, не reserved word
 - Для Camunda 7: язык expressions обычно JUEL `${amount > 1000}`
 
 ### 5g. Прочие best practices
 
 - `isExecutable="true"` на `<process>` — обязательно для деплоя. Без него в Modeler откроется, но не деплоится.
+- `camunda:historyTimeToLive` на каждом executable `<process>` — обязателен в Camunda 7.20+.
 - `exporter="..."` и `exporterVersion="..."` на `<definitions>` — опциональны, но помогают при диагностике (Camunda Modeler заполняет автоматически).
 
 **Типовые ошибки:**
 - Забыли `isExecutable="true"` — не деплоится.
 - userTask без assignee/candidateGroups — process instance повиснет навсегда, никто не получит задачу.
 - Service task без `camunda:type="external"` и без `camunda:delegateExpression` — движок не знает, что исполнять.
-- callActivity без `camunda:calledElement` — runtime `Cannot resolve called element`.
+- callActivity без атрибута `calledElement` (именно BPMN-атрибут, не `camunda:calledElement`) — деплой отклонён: `Missing attribute 'calledElement' or 'caseRef'`.
+- `${initiator}` (или другая переменная) в выражении без гарантии, что она есть: `Unknown property used in expression`. Для `${initiator}` — `camunda:initiator="initiator"` на стартовом событии процесса (на стартовом событии subProcess не работает).
+- Executable process без `camunda:historyTimeToLive` — Camunda 7.20+ с настройками по умолчанию отклоняет деплой: `ENGINE-12018 History Time To Live (TTL) cannot be null`. Ставить на каждый `<bpmn:process isExecutable="true">`, по умолчанию `P180D` + «⚠ Допущение».
+- `textAnnotation`/`association` перед узлами внутри `<process>` — деплой отклонён по XSD (`cvc-complex-type.2.4.a`). Аннотации и ассоциации — последними детьми.
+- Две и более ветки XOR-разветвления без `conditionExpression`, ни одна из которых не `default`, — деплой отклонён; `default`-ветка с условием — тоже. Правило скилла строже: условие на каждой ветке, кроме одной `default`.
 - Multi-instance без коллекции или loopCardinality — активность не создаёт инстансы, виснет.
 
 ---
@@ -799,7 +801,7 @@ severity: WARNING
 
 Call Activity A вызывает process B, а B содержит call activity на process A. Runtime stack overflow.
 
-Статический анализ: построить граф call-зависимостей (для каждого `<callActivity camunda:calledElement="...">` — ребро от текущего process id к calledElement), найти циклы через DFS.
+Статический анализ: построить граф call-зависимостей (для каждого `<callActivity calledElement="...">` — ребро от текущего process id к calledElement), найти циклы через DFS.
 
 Актуально, если в одном файле несколько `<process>` (один файл — multi-process deployment).
 
@@ -813,9 +815,9 @@ Call Activity A вызывает process B, а B содержит call activity 
 Блокирующие проверки (все PASS — ГОТОВО):
 ✅ 1. Well-formedness
 ✅ 2. BPMN schema conformance
-✅ 3. Structural integrity (10 подпунктов: seq flows / start-end / reachability / gateways / loops / event refs / boundary / duplicate IDs / subprocess type / data objects)
+✅ 3. Structural integrity (9 подпунктов: seq flows / start-end / reachability / gateways / event refs / boundary / duplicate IDs / subprocess type / data objects; loops — рекомендация 3e, не блокирует)
 ✅ 4. Message flows и Collaboration structure (direction / participant links / lane membership)
-✅ 5. Camunda 7 executability (N tasks, M gateways, timer format, FEEL reserved words, multi-instance)
+✅ 5. Camunda 7 executability (historyTimeToLive, N tasks, M gateways, JUEL conditions, timer format, JUEL reserved words, multi-instance)
 ✅ 6. DI completeness (shapes / isHorizontal / isMarkerVisible / waypoints / labels)
 ✅ 7. Language conformance (все N имён на русском, K whitelist)
 
