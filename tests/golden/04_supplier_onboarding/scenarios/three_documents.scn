@@ -1,0 +1,7 @@
+main Process_SupplierOnboarding
+stub counterparty_check
+start supplierDocuments=list:charter|egrul|inn
+complete Activity_RegisterSupplier
+complete Activity_ReviewSupplierDocument
+complete Activity_CreateSupplierCardInErp
+end Event_SupplierOnboarded

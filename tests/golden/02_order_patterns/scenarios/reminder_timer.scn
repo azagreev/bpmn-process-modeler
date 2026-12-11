@@ -1,0 +1,9 @@
+main Process_Order
+start
+timer BoundaryEvent_Reminder
+complete Activity_Remind
+wait Activity_Check
+complete Activity_Check
+complete Activity_Charge
+correlate OrderDelivered onTime=true
+end EndEvent_Done

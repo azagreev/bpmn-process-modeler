@@ -1,0 +1,12 @@
+main Process_ChangeManagement
+start
+complete Activity_CreateRequest
+complete Activity_CheckFields requestComplete=true
+complete Activity_ClassifyChange changeType=standard
+complete Activity_PrepareRollbackPlan
+complete Activity_ImplementChange
+complete Activity_RunChecks checksPassed=true
+complete Activity_ReviewResults
+complete Activity_CloseRequest
+complete Activity_NotifyInitiator
+end Event_RequestClosed

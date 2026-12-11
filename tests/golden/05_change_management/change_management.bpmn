@@ -1,0 +1,809 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Camunda knowledge: snapshot v1.0 (2026-04-26) only; Context7 unavailable (not connected) -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  id="Definitions_ChangeManagement"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  exporter="bpmn-process-modeler skill"
+                  exporterVersion="2.4.0">
+
+  <bpmn:collaboration id="Collaboration_ChangeManagement">
+    <bpmn:participant id="Participant_ItService" name="ИТ-служба: управление изменениями" processRef="Process_ChangeManagement"/>
+  </bpmn:collaboration>
+
+  <bpmn:process id="Process_ChangeManagement" name="Управление изменениями в ИТ-инфраструктуре" isExecutable="true" camunda:historyTimeToLive="P180D">
+    <bpmn:documentation>Процесс управления изменениями в ИТ-инфраструктуре (ITIL Change Management). Участники: инициатор, менеджер изменений, комитет по изменениям (CAB), инженер, система ITSM. Уровень 0 — четыре фазы: регистрация, согласование, внедрение, закрытие.</bpmn:documentation>
+
+    <bpmn:startEvent id="Event_ChangeRequired" name="Требуется изменение" camunda:initiator="initiator">
+      <bpmn:outgoing>Flow_ChangeRequired_Registration</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <!-- ===== Фаза 1: Регистрация ===== -->
+    <bpmn:subProcess id="Activity_Registration" name="Регистрация запроса">
+      <bpmn:documentation>Инициатор создаёт запрос, система ITSM проверяет обязательные поля, неполный запрос возвращается инициатору на доработку, менеджер изменений классифицирует изменение (стандартное / нормальное / срочное).</bpmn:documentation>
+      <bpmn:incoming>Flow_ChangeRequired_Registration</bpmn:incoming>
+      <bpmn:outgoing>Flow_Registration_Approval</bpmn:outgoing>
+
+      <bpmn:startEvent id="Event_RegistrationStarted" name="Регистрация начата">
+        <bpmn:outgoing>Flow_RegistrationStarted_CreateRequest</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:userTask id="Activity_CreateRequest" name="Создать запрос на изменение" camunda:assignee="${initiator}">
+        <bpmn:documentation>Инициатор заполняет запрос на изменение в системе ITSM.</bpmn:documentation>
+        <bpmn:incoming>Flow_RegistrationStarted_CreateRequest</bpmn:incoming>
+        <bpmn:outgoing>Flow_CreateRequest_MergeCheck</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:exclusiveGateway id="Gateway_MergeCheck">
+        <bpmn:incoming>Flow_CreateRequest_MergeCheck</bpmn:incoming>
+        <bpmn:incoming>Flow_ReworkRequest_MergeCheck</bpmn:incoming>
+        <bpmn:outgoing>Flow_MergeCheck_CheckFields</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:serviceTask id="Activity_CheckFields" name="Проверить обязательные поля" camunda:type="external" camunda:topic="itsm-check-required-fields">
+        <bpmn:documentation>Система ITSM проверяет заполнение обязательных полей запроса и возвращает булеву переменную requestComplete.</bpmn:documentation>
+        <bpmn:incoming>Flow_MergeCheck_CheckFields</bpmn:incoming>
+        <bpmn:outgoing>Flow_CheckFields_RequestComplete</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:exclusiveGateway id="Gateway_RequestComplete" name="Запрос заполнен полностью?" default="Flow_RequestComplete_ReworkRequest">
+        <bpmn:incoming>Flow_CheckFields_RequestComplete</bpmn:incoming>
+        <bpmn:outgoing>Flow_RequestComplete_ClassifyChange</bpmn:outgoing>
+        <bpmn:outgoing>Flow_RequestComplete_ReworkRequest</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:userTask id="Activity_ReworkRequest" name="Доработать запрос" camunda:assignee="${initiator}">
+        <bpmn:documentation>Инициатор дополняет незаполненные обязательные поля запроса.</bpmn:documentation>
+        <bpmn:incoming>Flow_RequestComplete_ReworkRequest</bpmn:incoming>
+        <bpmn:outgoing>Flow_ReworkRequest_MergeCheck</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:userTask id="Activity_ClassifyChange" name="Классифицировать изменение" camunda:candidateGroups="change-managers">
+        <bpmn:documentation>Менеджер изменений относит изменение к одному из типов: стандартное, нормальное или срочное. Результат — переменная changeType ('standard' / 'normal' / 'emergency').</bpmn:documentation>
+        <bpmn:incoming>Flow_RequestComplete_ClassifyChange</bpmn:incoming>
+        <bpmn:outgoing>Flow_ClassifyChange_RegistrationDone</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:endEvent id="Event_RegistrationDone" name="Запрос зарегистрирован">
+        <bpmn:incoming>Flow_ClassifyChange_RegistrationDone</bpmn:incoming>
+      </bpmn:endEvent>
+
+      <bpmn:sequenceFlow id="Flow_RegistrationStarted_CreateRequest" sourceRef="Event_RegistrationStarted" targetRef="Activity_CreateRequest"/>
+      <bpmn:sequenceFlow id="Flow_CreateRequest_MergeCheck" sourceRef="Activity_CreateRequest" targetRef="Gateway_MergeCheck"/>
+      <bpmn:sequenceFlow id="Flow_MergeCheck_CheckFields" sourceRef="Gateway_MergeCheck" targetRef="Activity_CheckFields"/>
+      <bpmn:sequenceFlow id="Flow_CheckFields_RequestComplete" sourceRef="Activity_CheckFields" targetRef="Gateway_RequestComplete"/>
+      <bpmn:sequenceFlow id="Flow_RequestComplete_ClassifyChange" name="Да" sourceRef="Gateway_RequestComplete" targetRef="Activity_ClassifyChange">
+        <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${requestComplete}</bpmn:conditionExpression>
+      </bpmn:sequenceFlow>
+      <bpmn:sequenceFlow id="Flow_RequestComplete_ReworkRequest" name="Нет, на доработку" sourceRef="Gateway_RequestComplete" targetRef="Activity_ReworkRequest"/>
+      <bpmn:sequenceFlow id="Flow_ReworkRequest_MergeCheck" sourceRef="Activity_ReworkRequest" targetRef="Gateway_MergeCheck"/>
+      <bpmn:sequenceFlow id="Flow_ClassifyChange_RegistrationDone" sourceRef="Activity_ClassifyChange" targetRef="Event_RegistrationDone"/>
+
+      <bpmn:textAnnotation id="TextAnnotation_1">
+        <bpmn:text>⚠ Уточнить: ограничено ли число возвратов на доработку и что делать, если инициатор не дорабатывает запрос (срок, автозакрытие)?</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:association id="Association_1" sourceRef="Gateway_RequestComplete" targetRef="TextAnnotation_1"/>
+    </bpmn:subProcess>
+
+    <!-- ===== Фаза 2: Согласование ===== -->
+    <bpmn:subProcess id="Activity_Approval" name="Согласование изменения">
+      <bpmn:documentation>Стандартное изменение согласования не требует; нормальное рассматривает CAB на еженедельном заседании; срочное менеджер изменений согласует единолично в течение 4 часов. При отклонении инициатор получает уведомление, и процесс завершается.</bpmn:documentation>
+      <bpmn:incoming>Flow_Registration_Approval</bpmn:incoming>
+      <bpmn:outgoing>Flow_Approval_Implementation</bpmn:outgoing>
+
+      <bpmn:startEvent id="Event_ApprovalStarted" name="Согласование начато">
+        <bpmn:outgoing>Flow_ApprovalStarted_ChangeType</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:exclusiveGateway id="Gateway_ChangeType" name="Тип изменения?" default="Flow_ChangeType_CabReview">
+        <bpmn:incoming>Flow_ApprovalStarted_ChangeType</bpmn:incoming>
+        <bpmn:outgoing>Flow_ChangeType_MergeFinal</bpmn:outgoing>
+        <bpmn:outgoing>Flow_ChangeType_CabReview</bpmn:outgoing>
+        <bpmn:outgoing>Flow_ChangeType_EmergencyApproval</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:userTask id="Activity_CabReview" name="Рассмотреть изменение на CAB" camunda:candidateGroups="cab">
+        <bpmn:documentation>Комитет по изменениям (CAB) рассматривает нормальное изменение на еженедельном заседании и фиксирует решение в переменной approved (true / false).</bpmn:documentation>
+        <bpmn:incoming>Flow_ChangeType_CabReview</bpmn:incoming>
+        <bpmn:outgoing>Flow_CabReview_MergeDecision</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:userTask id="Activity_EmergencyApproval" name="Согласовать срочное изменение" camunda:candidateGroups="change-managers">
+        <bpmn:documentation>Менеджер изменений единолично согласует или отклоняет срочное изменение в течение 4 часов; решение — переменная approved (true / false).</bpmn:documentation>
+        <bpmn:incoming>Flow_ChangeType_EmergencyApproval</bpmn:incoming>
+        <bpmn:outgoing>Flow_EmergencyApproval_MergeDecision</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:boundaryEvent id="Event_EmergencyDeadline" name="Прошло 4 часа" attachedToRef="Activity_EmergencyApproval" cancelActivity="false">
+        <bpmn:outgoing>Flow_EmergencyDeadline_DeadlineMissed</bpmn:outgoing>
+        <bpmn:timerEventDefinition id="TimerEventDefinition_EmergencyDeadline">
+          <bpmn:timeDuration xsi:type="bpmn:tFormalExpression">PT4H</bpmn:timeDuration>
+        </bpmn:timerEventDefinition>
+      </bpmn:boundaryEvent>
+      <bpmn:endEvent id="Event_DeadlineMissed" name="Срок согласования нарушен">
+        <bpmn:incoming>Flow_EmergencyDeadline_DeadlineMissed</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:exclusiveGateway id="Gateway_MergeDecision">
+        <bpmn:incoming>Flow_CabReview_MergeDecision</bpmn:incoming>
+        <bpmn:incoming>Flow_EmergencyApproval_MergeDecision</bpmn:incoming>
+        <bpmn:outgoing>Flow_MergeDecision_Approved</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:exclusiveGateway id="Gateway_Approved" name="Изменение согласовано?" default="Flow_Approved_NotifyRejection">
+        <bpmn:incoming>Flow_MergeDecision_Approved</bpmn:incoming>
+        <bpmn:outgoing>Flow_Approved_MergeFinal</bpmn:outgoing>
+        <bpmn:outgoing>Flow_Approved_NotifyRejection</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:sendTask id="Activity_NotifyRejection" name="Уведомить об отклонении" camunda:type="external" camunda:topic="itsm-notify-initiator">
+        <bpmn:documentation>Система ITSM уведомляет инициатора об отклонении изменения.</bpmn:documentation>
+        <bpmn:incoming>Flow_Approved_NotifyRejection</bpmn:incoming>
+        <bpmn:outgoing>Flow_NotifyRejection_Rejected</bpmn:outgoing>
+      </bpmn:sendTask>
+      <bpmn:endEvent id="Event_ChangeRejectedInner" name="Изменение отклонено">
+        <bpmn:incoming>Flow_NotifyRejection_Rejected</bpmn:incoming>
+        <bpmn:errorEventDefinition id="ErrorEventDefinition_RejectedThrow" errorRef="Error_ChangeRejected"/>
+      </bpmn:endEvent>
+      <bpmn:exclusiveGateway id="Gateway_MergeFinal">
+        <bpmn:incoming>Flow_ChangeType_MergeFinal</bpmn:incoming>
+        <bpmn:incoming>Flow_Approved_MergeFinal</bpmn:incoming>
+        <bpmn:outgoing>Flow_MergeFinal_ApprovalDone</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:endEvent id="Event_ApprovalDone" name="Изменение согласовано">
+        <bpmn:incoming>Flow_MergeFinal_ApprovalDone</bpmn:incoming>
+      </bpmn:endEvent>
+
+      <bpmn:sequenceFlow id="Flow_ApprovalStarted_ChangeType" sourceRef="Event_ApprovalStarted" targetRef="Gateway_ChangeType"/>
+      <bpmn:sequenceFlow id="Flow_ChangeType_MergeFinal" name="Стандартное" sourceRef="Gateway_ChangeType" targetRef="Gateway_MergeFinal">
+        <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${changeType == 'standard'}</bpmn:conditionExpression>
+      </bpmn:sequenceFlow>
+      <bpmn:sequenceFlow id="Flow_ChangeType_CabReview" name="Нормальное" sourceRef="Gateway_ChangeType" targetRef="Activity_CabReview"/>
+      <bpmn:sequenceFlow id="Flow_ChangeType_EmergencyApproval" name="Срочное" sourceRef="Gateway_ChangeType" targetRef="Activity_EmergencyApproval">
+        <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${changeType == 'emergency'}</bpmn:conditionExpression>
+      </bpmn:sequenceFlow>
+      <bpmn:sequenceFlow id="Flow_CabReview_MergeDecision" sourceRef="Activity_CabReview" targetRef="Gateway_MergeDecision"/>
+      <bpmn:sequenceFlow id="Flow_EmergencyApproval_MergeDecision" sourceRef="Activity_EmergencyApproval" targetRef="Gateway_MergeDecision"/>
+      <bpmn:sequenceFlow id="Flow_EmergencyDeadline_DeadlineMissed" sourceRef="Event_EmergencyDeadline" targetRef="Event_DeadlineMissed"/>
+      <bpmn:sequenceFlow id="Flow_MergeDecision_Approved" sourceRef="Gateway_MergeDecision" targetRef="Gateway_Approved"/>
+      <bpmn:sequenceFlow id="Flow_Approved_MergeFinal" name="Да" sourceRef="Gateway_Approved" targetRef="Gateway_MergeFinal">
+        <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${approved}</bpmn:conditionExpression>
+      </bpmn:sequenceFlow>
+      <bpmn:sequenceFlow id="Flow_Approved_NotifyRejection" name="Нет" sourceRef="Gateway_Approved" targetRef="Activity_NotifyRejection"/>
+      <bpmn:sequenceFlow id="Flow_NotifyRejection_Rejected" sourceRef="Activity_NotifyRejection" targetRef="Event_ChangeRejectedInner"/>
+      <bpmn:sequenceFlow id="Flow_MergeFinal_ApprovalDone" sourceRef="Gateway_MergeFinal" targetRef="Event_ApprovalDone"/>
+
+      <bpmn:textAnnotation id="TextAnnotation_2">
+        <bpmn:text>Правило ветвления: стандартное — без согласования; нормальное и любое нераспознанное значение changeType — CAB; срочное — менеджер изменений единолично.</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:textAnnotation id="TextAnnotation_3">
+        <bpmn:text>Срок: решение на ближайшем еженедельном заседании CAB.</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:textAnnotation id="TextAnnotation_4">
+        <bpmn:text>⚠ Уточнить: что происходит, если срочное изменение не согласовано за 4 часа (эскалация, автоотклонение)? Сейчас таймер только фиксирует нарушение срока, задача остаётся активной.</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:association id="Association_2" sourceRef="Gateway_ChangeType" targetRef="TextAnnotation_2"/>
+      <bpmn:association id="Association_3" sourceRef="Activity_CabReview" targetRef="TextAnnotation_3"/>
+      <bpmn:association id="Association_4" sourceRef="Event_EmergencyDeadline" targetRef="TextAnnotation_4"/>
+    </bpmn:subProcess>
+    <bpmn:boundaryEvent id="Event_ChangeRejectedCaught" name="Изменение отклонено" attachedToRef="Activity_Approval" cancelActivity="true">
+      <bpmn:outgoing>Flow_ChangeRejectedCaught_Rejected</bpmn:outgoing>
+      <bpmn:errorEventDefinition id="ErrorEventDefinition_RejectedCatch" errorRef="Error_ChangeRejected"/>
+    </bpmn:boundaryEvent>
+    <bpmn:endEvent id="Event_ChangeRejected" name="Изменение отклонено">
+      <bpmn:incoming>Flow_ChangeRejectedCaught_Rejected</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ===== Фаза 3: Внедрение ===== -->
+    <bpmn:subProcess id="Activity_Implementation" name="Внедрение изменения">
+      <bpmn:documentation>Инженер готовит план отката и внедряет изменение в согласованное окно, система ITSM запускает автоматические проверки; при неуспешных проверках инженер выполняет откат, и процесс завершается с результатом «Изменение откатили».</bpmn:documentation>
+      <bpmn:incoming>Flow_Approval_Implementation</bpmn:incoming>
+      <bpmn:outgoing>Flow_Implementation_Closure</bpmn:outgoing>
+
+      <bpmn:startEvent id="Event_ImplementationStarted" name="Внедрение начато">
+        <bpmn:outgoing>Flow_ImplementationStarted_PrepareRollbackPlan</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:userTask id="Activity_PrepareRollbackPlan" name="Подготовить план отката" camunda:candidateGroups="engineers">
+        <bpmn:documentation>Инженер готовит план отката изменения до начала внедрения.</bpmn:documentation>
+        <bpmn:incoming>Flow_ImplementationStarted_PrepareRollbackPlan</bpmn:incoming>
+        <bpmn:outgoing>Flow_PrepareRollbackPlan_ImplementChange</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:userTask id="Activity_ImplementChange" name="Внедрить изменение" camunda:candidateGroups="engineers">
+        <bpmn:documentation>Инженер внедряет изменение в согласованное окно.</bpmn:documentation>
+        <bpmn:incoming>Flow_PrepareRollbackPlan_ImplementChange</bpmn:incoming>
+        <bpmn:outgoing>Flow_ImplementChange_RunChecks</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:serviceTask id="Activity_RunChecks" name="Запустить автоматические проверки" camunda:type="external" camunda:topic="itsm-run-checks">
+        <bpmn:documentation>Система ITSM запускает автоматические проверки после внедрения и возвращает булеву переменную checksPassed.</bpmn:documentation>
+        <bpmn:incoming>Flow_ImplementChange_RunChecks</bpmn:incoming>
+        <bpmn:outgoing>Flow_RunChecks_ChecksPassed</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:exclusiveGateway id="Gateway_ChecksPassed" name="Проверки пройдены?" default="Flow_ChecksPassed_Rollback">
+        <bpmn:incoming>Flow_RunChecks_ChecksPassed</bpmn:incoming>
+        <bpmn:outgoing>Flow_ChecksPassed_ImplementationDone</bpmn:outgoing>
+        <bpmn:outgoing>Flow_ChecksPassed_Rollback</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:endEvent id="Event_ImplementationDone" name="Изменение внедрено">
+        <bpmn:incoming>Flow_ChecksPassed_ImplementationDone</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:userTask id="Activity_Rollback" name="Выполнить откат" camunda:candidateGroups="engineers">
+        <bpmn:documentation>Инженер откатывает изменение по подготовленному плану отката.</bpmn:documentation>
+        <bpmn:incoming>Flow_ChecksPassed_Rollback</bpmn:incoming>
+        <bpmn:outgoing>Flow_Rollback_RolledBack</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:endEvent id="Event_ChangeRolledBackInner" name="Изменение откатили">
+        <bpmn:incoming>Flow_Rollback_RolledBack</bpmn:incoming>
+        <bpmn:errorEventDefinition id="ErrorEventDefinition_RolledBackThrow" errorRef="Error_ChangeRolledBack"/>
+      </bpmn:endEvent>
+
+      <bpmn:sequenceFlow id="Flow_ImplementationStarted_PrepareRollbackPlan" sourceRef="Event_ImplementationStarted" targetRef="Activity_PrepareRollbackPlan"/>
+      <bpmn:sequenceFlow id="Flow_PrepareRollbackPlan_ImplementChange" sourceRef="Activity_PrepareRollbackPlan" targetRef="Activity_ImplementChange"/>
+      <bpmn:sequenceFlow id="Flow_ImplementChange_RunChecks" sourceRef="Activity_ImplementChange" targetRef="Activity_RunChecks"/>
+      <bpmn:sequenceFlow id="Flow_RunChecks_ChecksPassed" sourceRef="Activity_RunChecks" targetRef="Gateway_ChecksPassed"/>
+      <bpmn:sequenceFlow id="Flow_ChecksPassed_ImplementationDone" name="Да" sourceRef="Gateway_ChecksPassed" targetRef="Event_ImplementationDone">
+        <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${checksPassed}</bpmn:conditionExpression>
+      </bpmn:sequenceFlow>
+      <bpmn:sequenceFlow id="Flow_ChecksPassed_Rollback" name="Нет" sourceRef="Gateway_ChecksPassed" targetRef="Activity_Rollback"/>
+      <bpmn:sequenceFlow id="Flow_Rollback_RolledBack" sourceRef="Activity_Rollback" targetRef="Event_ChangeRolledBackInner"/>
+
+      <bpmn:textAnnotation id="TextAnnotation_5">
+        <bpmn:text>⚠ Уточнить: как соблюдается согласованное окно внедрения — ожидание по таймеру до начала окна или инженер стартует задачу вручную? Где хранятся даты окна?</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:textAnnotation id="TextAnnotation_6">
+        <bpmn:text>⚠ Уточнить: уведомляется ли инициатор об откате и нужен ли разбор результатов после отката?</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:association id="Association_5" sourceRef="Activity_ImplementChange" targetRef="TextAnnotation_5"/>
+      <bpmn:association id="Association_6" sourceRef="Event_ChangeRolledBackInner" targetRef="TextAnnotation_6"/>
+    </bpmn:subProcess>
+    <bpmn:boundaryEvent id="Event_ChangeRolledBackCaught" name="Изменение откатили" attachedToRef="Activity_Implementation" cancelActivity="true">
+      <bpmn:outgoing>Flow_ChangeRolledBackCaught_RolledBack</bpmn:outgoing>
+      <bpmn:errorEventDefinition id="ErrorEventDefinition_RolledBackCatch" errorRef="Error_ChangeRolledBack"/>
+    </bpmn:boundaryEvent>
+    <bpmn:endEvent id="Event_ChangeRolledBack" name="Изменение откатили">
+      <bpmn:incoming>Flow_ChangeRolledBackCaught_RolledBack</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ===== Фаза 4: Закрытие ===== -->
+    <bpmn:subProcess id="Activity_Closure" name="Закрытие запроса">
+      <bpmn:documentation>Менеджер изменений проводит разбор результатов; система ITSM закрывает запрос и уведомляет инициатора.</bpmn:documentation>
+      <bpmn:incoming>Flow_Implementation_Closure</bpmn:incoming>
+      <bpmn:outgoing>Flow_Closure_RequestClosed</bpmn:outgoing>
+
+      <bpmn:startEvent id="Event_ClosureStarted" name="Закрытие начато">
+        <bpmn:outgoing>Flow_ClosureStarted_ReviewResults</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:userTask id="Activity_ReviewResults" name="Провести разбор результатов" camunda:candidateGroups="change-managers">
+        <bpmn:documentation>Менеджер изменений проводит разбор результатов внедрения изменения.</bpmn:documentation>
+        <bpmn:incoming>Flow_ClosureStarted_ReviewResults</bpmn:incoming>
+        <bpmn:outgoing>Flow_ReviewResults_CloseRequest</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:serviceTask id="Activity_CloseRequest" name="Закрыть запрос" camunda:type="external" camunda:topic="itsm-close-request">
+        <bpmn:documentation>Система ITSM переводит запрос на изменение в статус «Закрыт».</bpmn:documentation>
+        <bpmn:incoming>Flow_ReviewResults_CloseRequest</bpmn:incoming>
+        <bpmn:outgoing>Flow_CloseRequest_NotifyInitiator</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:sendTask id="Activity_NotifyInitiator" name="Уведомить инициатора" camunda:type="external" camunda:topic="itsm-notify-initiator">
+        <bpmn:documentation>Система ITSM уведомляет инициатора о закрытии запроса.</bpmn:documentation>
+        <bpmn:incoming>Flow_CloseRequest_NotifyInitiator</bpmn:incoming>
+        <bpmn:outgoing>Flow_NotifyInitiator_ClosureDone</bpmn:outgoing>
+      </bpmn:sendTask>
+      <bpmn:endEvent id="Event_ClosureDone" name="Инициатор уведомлён">
+        <bpmn:incoming>Flow_NotifyInitiator_ClosureDone</bpmn:incoming>
+      </bpmn:endEvent>
+
+      <bpmn:sequenceFlow id="Flow_ClosureStarted_ReviewResults" sourceRef="Event_ClosureStarted" targetRef="Activity_ReviewResults"/>
+      <bpmn:sequenceFlow id="Flow_ReviewResults_CloseRequest" sourceRef="Activity_ReviewResults" targetRef="Activity_CloseRequest"/>
+      <bpmn:sequenceFlow id="Flow_CloseRequest_NotifyInitiator" sourceRef="Activity_CloseRequest" targetRef="Activity_NotifyInitiator"/>
+      <bpmn:sequenceFlow id="Flow_NotifyInitiator_ClosureDone" sourceRef="Activity_NotifyInitiator" targetRef="Event_ClosureDone"/>
+    </bpmn:subProcess>
+    <bpmn:endEvent id="Event_RequestClosed" name="Запрос на изменение закрыт">
+      <bpmn:incoming>Flow_Closure_RequestClosed</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="Flow_ChangeRequired_Registration" sourceRef="Event_ChangeRequired" targetRef="Activity_Registration"/>
+    <bpmn:sequenceFlow id="Flow_Registration_Approval" sourceRef="Activity_Registration" targetRef="Activity_Approval"/>
+    <bpmn:sequenceFlow id="Flow_ChangeRejectedCaught_Rejected" sourceRef="Event_ChangeRejectedCaught" targetRef="Event_ChangeRejected"/>
+    <bpmn:sequenceFlow id="Flow_Approval_Implementation" sourceRef="Activity_Approval" targetRef="Activity_Implementation"/>
+    <bpmn:sequenceFlow id="Flow_ChangeRolledBackCaught_RolledBack" sourceRef="Event_ChangeRolledBackCaught" targetRef="Event_ChangeRolledBack"/>
+    <bpmn:sequenceFlow id="Flow_Implementation_Closure" sourceRef="Activity_Implementation" targetRef="Activity_Closure"/>
+    <bpmn:sequenceFlow id="Flow_Closure_RequestClosed" sourceRef="Activity_Closure" targetRef="Event_RequestClosed"/>
+
+    <bpmn:textAnnotation id="TextAnnotation_Assumption_1">
+      <bpmn:text>⚠ Допущение: срок хранения истории процесса — 180 дней (перекрывает настройку движка по умолчанию).
+В исходнике срок не указан; без camunda:historyTimeToLive Camunda 7.20+ отклоняет деплой (ENGINE-12018).</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:textAnnotation id="TextAnnotation_Assumption_2">
+      <bpmn:text>⚠ Допущение: процесс запускает аутентифицированный пользователь — иначе задача создаётся без исполнителя.
+Задачи «Создать запрос на изменение» и «Доработать запрос» назначены инициатору через ${initiator}.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:textAnnotation id="TextAnnotation_Glossary">
+      <bpmn:text>Глоссарий аббревиатур: ИТ — информационные технологии | CAB — комитет по изменениям (Change Advisory Board) | ITSM — система управления ИТ-услугами (IT Service Management)</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_Assumption_1" sourceRef="Event_ChangeRequired" targetRef="TextAnnotation_Assumption_1"/>
+    <bpmn:association id="Association_Assumption_2" sourceRef="Activity_Registration" targetRef="TextAnnotation_Assumption_2"/>
+  </bpmn:process>
+
+  <bpmn:error id="Error_ChangeRejected" name="Изменение отклонено" errorCode="CHANGE_REJECTED"/>
+  <bpmn:error id="Error_ChangeRolledBack" name="Изменение откатили" errorCode="CHANGE_ROLLED_BACK"/>
+
+  <!-- ===== DI: уровень 0 ===== -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_Level0">
+    <bpmndi:BPMNPlane id="BPMNPlane_Level0" bpmnElement="Collaboration_ChangeManagement">
+      <bpmndi:BPMNShape id="Participant_ItService_di" bpmnElement="Participant_ItService" isHorizontal="true">
+        <dc:Bounds x="160" y="60" width="1020" height="400"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_ChangeRequired_di" bpmnElement="Event_ChangeRequired">
+        <dc:Bounds x="222" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="198" y="224" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_Registration_di" bpmnElement="Activity_Registration" isExpanded="false">
+        <dc:Bounds x="310" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_Approval_di" bpmnElement="Activity_Approval" isExpanded="false">
+        <dc:Bounds x="470" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_ChangeRejectedCaught_di" bpmnElement="Event_ChangeRejectedCaught">
+        <dc:Bounds x="502" y="222" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="530" y="262" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_ChangeRejected_di" bpmnElement="Event_ChangeRejected">
+        <dc:Bounds x="502" y="332" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="478" y="374" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_Implementation_di" bpmnElement="Activity_Implementation" isExpanded="false">
+        <dc:Bounds x="630" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_ChangeRolledBackCaught_di" bpmnElement="Event_ChangeRolledBackCaught">
+        <dc:Bounds x="662" y="222" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="690" y="262" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_ChangeRolledBack_di" bpmnElement="Event_ChangeRolledBack">
+        <dc:Bounds x="662" y="332" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="638" y="374" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_Closure_di" bpmnElement="Activity_Closure" isExpanded="false">
+        <dc:Bounds x="790" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_RequestClosed_di" bpmnElement="Event_RequestClosed">
+        <dc:Bounds x="952" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="928" y="224" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_Assumption_1_di" bpmnElement="TextAnnotation_Assumption_1">
+        <dc:Bounds x="200" y="72" width="230" height="70"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_Assumption_2_di" bpmnElement="TextAnnotation_Assumption_2">
+        <dc:Bounds x="450" y="72" width="260" height="70"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_Glossary_di" bpmnElement="TextAnnotation_Glossary">
+        <dc:Bounds x="790" y="330" width="360" height="60"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_ChangeRequired_Registration_di" bpmnElement="Flow_ChangeRequired_Registration">
+        <di:waypoint x="258" y="200"/>
+        <di:waypoint x="310" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Registration_Approval_di" bpmnElement="Flow_Registration_Approval">
+        <di:waypoint x="410" y="200"/>
+        <di:waypoint x="470" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ChangeRejectedCaught_Rejected_di" bpmnElement="Flow_ChangeRejectedCaught_Rejected">
+        <di:waypoint x="520" y="258"/>
+        <di:waypoint x="520" y="332"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Approval_Implementation_di" bpmnElement="Flow_Approval_Implementation">
+        <di:waypoint x="570" y="200"/>
+        <di:waypoint x="630" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ChangeRolledBackCaught_RolledBack_di" bpmnElement="Flow_ChangeRolledBackCaught_RolledBack">
+        <di:waypoint x="680" y="258"/>
+        <di:waypoint x="680" y="332"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Implementation_Closure_di" bpmnElement="Flow_Implementation_Closure">
+        <di:waypoint x="730" y="200"/>
+        <di:waypoint x="790" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Closure_RequestClosed_di" bpmnElement="Flow_Closure_RequestClosed">
+        <di:waypoint x="890" y="200"/>
+        <di:waypoint x="952" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_Assumption_1_di" bpmnElement="Association_Assumption_1">
+        <di:waypoint x="240" y="182"/>
+        <di:waypoint x="260" y="142"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_Assumption_2_di" bpmnElement="Association_Assumption_2">
+        <di:waypoint x="380" y="160"/>
+        <di:waypoint x="470" y="142"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+  <!-- ===== DI: уровень 1 — Регистрация запроса ===== -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_Registration">
+    <bpmndi:BPMNPlane id="Activity_Registration_plane" bpmnElement="Activity_Registration">
+      <bpmndi:BPMNShape id="Event_RegistrationStarted_di" bpmnElement="Event_RegistrationStarted">
+        <dc:Bounds x="182" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="158" y="224" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_CreateRequest_di" bpmnElement="Activity_CreateRequest">
+        <dc:Bounds x="270" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_MergeCheck_di" bpmnElement="Gateway_MergeCheck" isMarkerVisible="true">
+        <dc:Bounds x="420" y="175" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_CheckFields_di" bpmnElement="Activity_CheckFields">
+        <dc:Bounds x="510" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_RequestComplete_di" bpmnElement="Gateway_RequestComplete" isMarkerVisible="true">
+        <dc:Bounds x="660" y="175" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="645" y="140" width="80" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_ReworkRequest_di" bpmnElement="Activity_ReworkRequest">
+        <dc:Bounds x="510" y="300" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_ClassifyChange_di" bpmnElement="Activity_ClassifyChange">
+        <dc:Bounds x="770" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_RegistrationDone_di" bpmnElement="Event_RegistrationDone">
+        <dc:Bounds x="922" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="898" y="224" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_1_di" bpmnElement="TextAnnotation_1">
+        <dc:Bounds x="740" y="40" width="260" height="70"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_RegistrationStarted_CreateRequest_di" bpmnElement="Flow_RegistrationStarted_CreateRequest">
+        <di:waypoint x="218" y="200"/>
+        <di:waypoint x="270" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CreateRequest_MergeCheck_di" bpmnElement="Flow_CreateRequest_MergeCheck">
+        <di:waypoint x="370" y="200"/>
+        <di:waypoint x="420" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_MergeCheck_CheckFields_di" bpmnElement="Flow_MergeCheck_CheckFields">
+        <di:waypoint x="470" y="200"/>
+        <di:waypoint x="510" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CheckFields_RequestComplete_di" bpmnElement="Flow_CheckFields_RequestComplete">
+        <di:waypoint x="610" y="200"/>
+        <di:waypoint x="660" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_RequestComplete_ClassifyChange_di" bpmnElement="Flow_RequestComplete_ClassifyChange">
+        <di:waypoint x="710" y="200"/>
+        <di:waypoint x="770" y="200"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="731" y="182" width="18" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_RequestComplete_ReworkRequest_di" bpmnElement="Flow_RequestComplete_ReworkRequest">
+        <di:waypoint x="685" y="225"/>
+        <di:waypoint x="685" y="340"/>
+        <di:waypoint x="610" y="340"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="692" y="270" width="90" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ReworkRequest_MergeCheck_di" bpmnElement="Flow_ReworkRequest_MergeCheck">
+        <di:waypoint x="510" y="340"/>
+        <di:waypoint x="445" y="340"/>
+        <di:waypoint x="445" y="225"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ClassifyChange_RegistrationDone_di" bpmnElement="Flow_ClassifyChange_RegistrationDone">
+        <di:waypoint x="870" y="200"/>
+        <di:waypoint x="922" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_1_di" bpmnElement="Association_1">
+        <di:waypoint x="685" y="175"/>
+        <di:waypoint x="760" y="110"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+  <!-- ===== DI: уровень 1 — Согласование изменения ===== -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_Approval">
+    <bpmndi:BPMNPlane id="Activity_Approval_plane" bpmnElement="Activity_Approval">
+      <bpmndi:BPMNShape id="Event_ApprovalStarted_di" bpmnElement="Event_ApprovalStarted">
+        <dc:Bounds x="182" y="232" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="158" y="274" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_ChangeType_di" bpmnElement="Gateway_ChangeType" isMarkerVisible="true">
+        <dc:Bounds x="270" y="225" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="215" y="200" width="60" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_CabReview_di" bpmnElement="Activity_CabReview">
+        <dc:Bounds x="380" y="210" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_EmergencyApproval_di" bpmnElement="Activity_EmergencyApproval">
+        <dc:Bounds x="380" y="370" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_EmergencyDeadline_di" bpmnElement="Event_EmergencyDeadline">
+        <dc:Bounds x="412" y="432" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="350" y="470" width="60" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_DeadlineMissed_di" bpmnElement="Event_DeadlineMissed">
+        <dc:Bounds x="412" y="532" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="388" y="574" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_MergeDecision_di" bpmnElement="Gateway_MergeDecision" isMarkerVisible="true">
+        <dc:Bounds x="530" y="225" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Approved_di" bpmnElement="Gateway_Approved" isMarkerVisible="true">
+        <dc:Bounds x="620" y="225" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="605" y="190" width="80" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_NotifyRejection_di" bpmnElement="Activity_NotifyRejection">
+        <dc:Bounds x="700" y="370" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_ChangeRejectedInner_di" bpmnElement="Event_ChangeRejectedInner">
+        <dc:Bounds x="852" y="392" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="828" y="434" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_MergeFinal_di" bpmnElement="Gateway_MergeFinal" isMarkerVisible="true">
+        <dc:Bounds x="740" y="225" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_ApprovalDone_di" bpmnElement="Event_ApprovalDone">
+        <dc:Bounds x="852" y="232" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="828" y="274" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_2_di" bpmnElement="TextAnnotation_2">
+        <dc:Bounds x="160" y="20" width="260" height="70"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_3_di" bpmnElement="TextAnnotation_3">
+        <dc:Bounds x="470" y="20" width="220" height="45"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_4_di" bpmnElement="TextAnnotation_4">
+        <dc:Bounds x="500" y="490" width="300" height="70"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_ApprovalStarted_ChangeType_di" bpmnElement="Flow_ApprovalStarted_ChangeType">
+        <di:waypoint x="218" y="250"/>
+        <di:waypoint x="270" y="250"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ChangeType_MergeFinal_di" bpmnElement="Flow_ChangeType_MergeFinal">
+        <di:waypoint x="295" y="225"/>
+        <di:waypoint x="295" y="130"/>
+        <di:waypoint x="765" y="130"/>
+        <di:waypoint x="765" y="225"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="500" y="112" width="70" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ChangeType_CabReview_di" bpmnElement="Flow_ChangeType_CabReview">
+        <di:waypoint x="320" y="250"/>
+        <di:waypoint x="380" y="250"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="318" y="232" width="62" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ChangeType_EmergencyApproval_di" bpmnElement="Flow_ChangeType_EmergencyApproval">
+        <di:waypoint x="295" y="275"/>
+        <di:waypoint x="295" y="410"/>
+        <di:waypoint x="380" y="410"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="392" width="50" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CabReview_MergeDecision_di" bpmnElement="Flow_CabReview_MergeDecision">
+        <di:waypoint x="480" y="250"/>
+        <di:waypoint x="530" y="250"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EmergencyApproval_MergeDecision_di" bpmnElement="Flow_EmergencyApproval_MergeDecision">
+        <di:waypoint x="480" y="410"/>
+        <di:waypoint x="555" y="410"/>
+        <di:waypoint x="555" y="275"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EmergencyDeadline_DeadlineMissed_di" bpmnElement="Flow_EmergencyDeadline_DeadlineMissed">
+        <di:waypoint x="430" y="468"/>
+        <di:waypoint x="430" y="532"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_MergeDecision_Approved_di" bpmnElement="Flow_MergeDecision_Approved">
+        <di:waypoint x="580" y="250"/>
+        <di:waypoint x="620" y="250"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Approved_MergeFinal_di" bpmnElement="Flow_Approved_MergeFinal">
+        <di:waypoint x="670" y="250"/>
+        <di:waypoint x="740" y="250"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="696" y="232" width="18" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Approved_NotifyRejection_di" bpmnElement="Flow_Approved_NotifyRejection">
+        <di:waypoint x="645" y="275"/>
+        <di:waypoint x="645" y="410"/>
+        <di:waypoint x="700" y="410"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="652" y="330" width="24" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_NotifyRejection_Rejected_di" bpmnElement="Flow_NotifyRejection_Rejected">
+        <di:waypoint x="800" y="410"/>
+        <di:waypoint x="852" y="410"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_MergeFinal_ApprovalDone_di" bpmnElement="Flow_MergeFinal_ApprovalDone">
+        <di:waypoint x="790" y="250"/>
+        <di:waypoint x="852" y="250"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_2_di" bpmnElement="Association_2">
+        <di:waypoint x="295" y="225"/>
+        <di:waypoint x="290" y="90"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_3_di" bpmnElement="Association_3">
+        <di:waypoint x="440" y="210"/>
+        <di:waypoint x="520" y="65"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_4_di" bpmnElement="Association_4">
+        <di:waypoint x="445" y="460"/>
+        <di:waypoint x="500" y="520"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+  <!-- ===== DI: уровень 1 — Внедрение изменения ===== -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_Implementation">
+    <bpmndi:BPMNPlane id="Activity_Implementation_plane" bpmnElement="Activity_Implementation">
+      <bpmndi:BPMNShape id="Event_ImplementationStarted_di" bpmnElement="Event_ImplementationStarted">
+        <dc:Bounds x="182" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="158" y="224" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_PrepareRollbackPlan_di" bpmnElement="Activity_PrepareRollbackPlan">
+        <dc:Bounds x="270" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_ImplementChange_di" bpmnElement="Activity_ImplementChange">
+        <dc:Bounds x="420" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_RunChecks_di" bpmnElement="Activity_RunChecks">
+        <dc:Bounds x="570" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_ChecksPassed_di" bpmnElement="Gateway_ChecksPassed" isMarkerVisible="true">
+        <dc:Bounds x="720" y="175" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="705" y="140" width="80" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_ImplementationDone_di" bpmnElement="Event_ImplementationDone">
+        <dc:Bounds x="832" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="808" y="224" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_Rollback_di" bpmnElement="Activity_Rollback">
+        <dc:Bounds x="695" y="300" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_ChangeRolledBackInner_di" bpmnElement="Event_ChangeRolledBackInner">
+        <dc:Bounds x="852" y="322" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="828" y="364" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_5_di" bpmnElement="TextAnnotation_5">
+        <dc:Bounds x="330" y="20" width="300" height="70"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_6_di" bpmnElement="TextAnnotation_6">
+        <dc:Bounds x="900" y="400" width="260" height="55"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_ImplementationStarted_PrepareRollbackPlan_di" bpmnElement="Flow_ImplementationStarted_PrepareRollbackPlan">
+        <di:waypoint x="218" y="200"/>
+        <di:waypoint x="270" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PrepareRollbackPlan_ImplementChange_di" bpmnElement="Flow_PrepareRollbackPlan_ImplementChange">
+        <di:waypoint x="370" y="200"/>
+        <di:waypoint x="420" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ImplementChange_RunChecks_di" bpmnElement="Flow_ImplementChange_RunChecks">
+        <di:waypoint x="520" y="200"/>
+        <di:waypoint x="570" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_RunChecks_ChecksPassed_di" bpmnElement="Flow_RunChecks_ChecksPassed">
+        <di:waypoint x="670" y="200"/>
+        <di:waypoint x="720" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ChecksPassed_ImplementationDone_di" bpmnElement="Flow_ChecksPassed_ImplementationDone">
+        <di:waypoint x="770" y="200"/>
+        <di:waypoint x="832" y="200"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="792" y="182" width="18" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ChecksPassed_Rollback_di" bpmnElement="Flow_ChecksPassed_Rollback">
+        <di:waypoint x="745" y="225"/>
+        <di:waypoint x="745" y="300"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="752" y="255" width="24" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Rollback_RolledBack_di" bpmnElement="Flow_Rollback_RolledBack">
+        <di:waypoint x="795" y="340"/>
+        <di:waypoint x="852" y="340"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_5_di" bpmnElement="Association_5">
+        <di:waypoint x="470" y="160"/>
+        <di:waypoint x="470" y="90"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_6_di" bpmnElement="Association_6">
+        <di:waypoint x="882" y="352"/>
+        <di:waypoint x="930" y="400"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+  <!-- ===== DI: уровень 1 — Закрытие запроса ===== -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_Closure">
+    <bpmndi:BPMNPlane id="Activity_Closure_plane" bpmnElement="Activity_Closure">
+      <bpmndi:BPMNShape id="Event_ClosureStarted_di" bpmnElement="Event_ClosureStarted">
+        <dc:Bounds x="182" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="158" y="224" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_ReviewResults_di" bpmnElement="Activity_ReviewResults">
+        <dc:Bounds x="270" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_CloseRequest_di" bpmnElement="Activity_CloseRequest">
+        <dc:Bounds x="420" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_NotifyInitiator_di" bpmnElement="Activity_NotifyInitiator">
+        <dc:Bounds x="570" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_ClosureDone_di" bpmnElement="Event_ClosureDone">
+        <dc:Bounds x="722" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="698" y="224" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_ClosureStarted_ReviewResults_di" bpmnElement="Flow_ClosureStarted_ReviewResults">
+        <di:waypoint x="218" y="200"/>
+        <di:waypoint x="270" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ReviewResults_CloseRequest_di" bpmnElement="Flow_ReviewResults_CloseRequest">
+        <di:waypoint x="370" y="200"/>
+        <di:waypoint x="420" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CloseRequest_NotifyInitiator_di" bpmnElement="Flow_CloseRequest_NotifyInitiator">
+        <di:waypoint x="520" y="200"/>
+        <di:waypoint x="570" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_NotifyInitiator_ClosureDone_di" bpmnElement="Flow_NotifyInitiator_ClosureDone">
+        <di:waypoint x="670" y="200"/>
+        <di:waypoint x="722" y="200"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

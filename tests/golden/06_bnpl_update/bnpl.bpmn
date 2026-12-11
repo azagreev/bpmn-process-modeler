@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Camunda knowledge: snapshot v1.0 (2026-04-26) only; Context7 unavailable (not connected) -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn" exporter="bpmn-process-modeler skill" exporterVersion="2.4.0">
+  <bpmn:process id="Process_BNPL" isExecutable="true" camunda:historyTimeToLive="P180D">
+    <bpmn:startEvent id="StartEvent_Request" name="Заявка получена">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="Activity_CheckDocs" name="Проверить документы" camunda:candidateGroups="internalExecutor">
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="Activity_Score" name="Рассчитать скоринг" camunda:type="external" camunda:topic="scoring">
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Decision" name="Решение?" default="Flow_Decision_ManualReview">
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Decision_ManualReview</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="Activity_ManualReview" name="Проверить заявку вручную" camunda:candidateGroups="internalExecutor">
+      <bpmn:documentation>Ручная проверка заявки выполняется, если скоринг не дал однозначного автоматического одобрения (пограничный результат). Исполнитель изучает результат скоринга и документы заявки и подтверждает решение. Основание: запрос на обновление схемы («выполнить ручную проверку при пограничном результате»).</bpmn:documentation>
+      <bpmn:incoming>Flow_Decision_ManualReview</bpmn:incoming>
+      <bpmn:outgoing>Flow_ManualReview_ReviewJoin</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_ReviewJoin">
+      <bpmn:incoming>Flow_4</bpmn:incoming>
+      <bpmn:incoming>Flow_ManualReview_ReviewJoin</bpmn:incoming>
+      <bpmn:outgoing>Flow_ReviewJoin_NotifyClient</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sendTask id="Activity_NotifyClient" name="Уведомить клиента" camunda:type="external" camunda:topic="client-notification">
+      <bpmn:documentation>Автоматическая отправка клиенту уведомления о результате рассмотрения заявки. Выполняется внешним воркером по топику client-notification. Канал и шаблон уведомления в запросе не указаны. Основание: запрос на обновление схемы («уведомить клиента о результате»).</bpmn:documentation>
+      <bpmn:incoming>Flow_ReviewJoin_NotifyClient</bpmn:incoming>
+      <bpmn:outgoing>Flow_NotifyClient_Approved</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="EndEvent_Approved" name="Заявка одобрена">
+      <bpmn:incoming>Flow_NotifyClient_Approved</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_Request" targetRef="Activity_CheckDocs"/>
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Activity_CheckDocs" targetRef="Activity_Score"/>
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Activity_Score" targetRef="Gateway_Decision"/>
+    <bpmn:sequenceFlow id="Flow_4" name="Одобрено" sourceRef="Gateway_Decision" targetRef="Gateway_ReviewJoin">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${scoringResult == 'approved'}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_Decision_ManualReview" name="Пограничный результат (иначе)" sourceRef="Gateway_Decision" targetRef="Activity_ManualReview"/>
+    <bpmn:sequenceFlow id="Flow_ManualReview_ReviewJoin" sourceRef="Activity_ManualReview" targetRef="Gateway_ReviewJoin"/>
+    <bpmn:sequenceFlow id="Flow_ReviewJoin_NotifyClient" sourceRef="Gateway_ReviewJoin" targetRef="Activity_NotifyClient"/>
+    <bpmn:sequenceFlow id="Flow_NotifyClient_Approved" sourceRef="Activity_NotifyClient" targetRef="EndEvent_Approved"/>
+    <bpmn:textAnnotation id="TextAnnotation_Assumption_1">
+      <bpmn:text>⚠ Допущение: срок хранения истории процесса — 180 дней (перекрывает настройку движка по умолчанию).
+В исходном BPMN и запросе срок не указан, без camunda:historyTimeToLive Camunda 7.20+ не деплоит процесс.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:textAnnotation id="TextAnnotation_Assumption_2">
+      <bpmn:text>⚠ Допущение: проверку документов и ручную проверку выполняет «Внутренний исполнитель» (группа internalExecutor).
+В исходнике исполнитель не указан, принят default категории participants.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:textAnnotation id="TextAnnotation_Assumption_3">
+      <bpmn:text>⚠ Допущение: срок ручной проверки — по регламенту, таймер в BPMN не задан.
+В запросе срок не указан, принят default категории slas.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:textAnnotation id="TextAnnotation_Assumption_4">
+      <bpmn:text>⚠ Допущение: путь отказа не моделируется — всё, что скоринг не одобрил автоматически (в том числе пограничный результат), уходит на ручную проверку (default-ветка), после неё процесс завершается уведомлением клиента.
+В исходнике и запросе отказ не описан, принят default категории exception_paths.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:textAnnotation id="TextAnnotation_1">
+      <bpmn:text>⚠ Уточнить: откуда берётся переменная scoringResult (ожидается, что воркер топика scoring возвращает 'approved' или 'borderline').</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_Assumption_1" sourceRef="StartEvent_Request" targetRef="TextAnnotation_Assumption_1"/>
+    <bpmn:association id="Association_Assumption_2" sourceRef="Activity_ManualReview" targetRef="TextAnnotation_Assumption_2"/>
+    <bpmn:association id="Association_Assumption_2b" sourceRef="Activity_CheckDocs" targetRef="TextAnnotation_Assumption_2"/>
+    <bpmn:association id="Association_Assumption_3" sourceRef="Activity_ManualReview" targetRef="TextAnnotation_Assumption_3"/>
+    <bpmn:association id="Association_Assumption_4" sourceRef="Gateway_Decision" targetRef="TextAnnotation_Assumption_4"/>
+    <bpmn:association id="Association_1" sourceRef="Gateway_Decision" targetRef="TextAnnotation_1"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Process_BNPL">
+      <bpmndi:BPMNShape id="StartEvent_Request_di" bpmnElement="StartEvent_Request">
+        <dc:Bounds x="152" y="222" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="128" y="264" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_CheckDocs_di" bpmnElement="Activity_CheckDocs">
+        <dc:Bounds x="240" y="200" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_Score_di" bpmnElement="Activity_Score">
+        <dc:Bounds x="390" y="200" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Decision_di" bpmnElement="Gateway_Decision" isMarkerVisible="true">
+        <dc:Bounds x="545" y="215" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="510" y="272" width="50" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_ManualReview_di" bpmnElement="Activity_ManualReview">
+        <dc:Bounds x="650" y="330" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_ReviewJoin_di" bpmnElement="Gateway_ReviewJoin" isMarkerVisible="true">
+        <dc:Bounds x="815" y="215" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_NotifyClient_di" bpmnElement="Activity_NotifyClient">
+        <dc:Bounds x="920" y="200" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_Approved_di" bpmnElement="EndEvent_Approved">
+        <dc:Bounds x="1072" y="222" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1048" y="264" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_Assumption_1_di" bpmnElement="TextAnnotation_Assumption_1">
+        <dc:Bounds x="100" y="40" width="250" height="100"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_Assumption_2_di" bpmnElement="TextAnnotation_Assumption_2">
+        <dc:Bounds x="360" y="470" width="250" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_Assumption_3_di" bpmnElement="TextAnnotation_Assumption_3">
+        <dc:Bounds x="820" y="420" width="240" height="70"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_Assumption_4_di" bpmnElement="TextAnnotation_Assumption_4">
+        <dc:Bounds x="400" y="40" width="300" height="120"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_1_di" bpmnElement="TextAnnotation_1">
+        <dc:Bounds x="760" y="60" width="260" height="70"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
+        <di:waypoint x="188" y="240"/>
+        <di:waypoint x="240" y="240"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">
+        <di:waypoint x="340" y="240"/>
+        <di:waypoint x="390" y="240"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_3_di" bpmnElement="Flow_3">
+        <di:waypoint x="490" y="240"/>
+        <di:waypoint x="545" y="240"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_4_di" bpmnElement="Flow_4">
+        <di:waypoint x="595" y="240"/>
+        <di:waypoint x="815" y="240"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="680" y="220" width="60" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Decision_ManualReview_di" bpmnElement="Flow_Decision_ManualReview">
+        <di:waypoint x="570" y="265"/>
+        <di:waypoint x="570" y="370"/>
+        <di:waypoint x="650" y="370"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="480" y="330" width="85" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ManualReview_ReviewJoin_di" bpmnElement="Flow_ManualReview_ReviewJoin">
+        <di:waypoint x="750" y="370"/>
+        <di:waypoint x="840" y="370"/>
+        <di:waypoint x="840" y="265"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ReviewJoin_NotifyClient_di" bpmnElement="Flow_ReviewJoin_NotifyClient">
+        <di:waypoint x="865" y="240"/>
+        <di:waypoint x="920" y="240"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_NotifyClient_Approved_di" bpmnElement="Flow_NotifyClient_Approved">
+        <di:waypoint x="1020" y="240"/>
+        <di:waypoint x="1072" y="240"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_Assumption_1_di" bpmnElement="Association_Assumption_1">
+        <di:waypoint x="170" y="222"/>
+        <di:waypoint x="190" y="140"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_Assumption_2_di" bpmnElement="Association_Assumption_2">
+        <di:waypoint x="670" y="410"/>
+        <di:waypoint x="580" y="470"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_Assumption_2b_di" bpmnElement="Association_Assumption_2b">
+        <di:waypoint x="300" y="280"/>
+        <di:waypoint x="420" y="470"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_Assumption_3_di" bpmnElement="Association_Assumption_3">
+        <di:waypoint x="750" y="395"/>
+        <di:waypoint x="820" y="445"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_Assumption_4_di" bpmnElement="Association_Assumption_4">
+        <di:waypoint x="565" y="220"/>
+        <di:waypoint x="560" y="160"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_1_di" bpmnElement="Association_1">
+        <di:waypoint x="586" y="226"/>
+        <di:waypoint x="790" y="130"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

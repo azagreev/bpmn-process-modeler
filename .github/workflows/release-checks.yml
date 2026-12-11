@@ -74,3 +74,21 @@ jobs:
           if failures:
               raise SystemExit("\n".join(failures))
           PY
+
+  engine-checks:
+    # Runs on every PR and push, without a path filter: any change to the skill text
+    # must keep the golden diagrams, mutant verdicts and update fixtures green.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: tests/engine/pom.xml
+
+      - name: Engine checks (Camunda 7.24.0, default configuration)
+        run: mvn -B -f tests/engine/pom.xml test

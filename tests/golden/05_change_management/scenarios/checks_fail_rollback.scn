@@ -1,0 +1,11 @@
+main Process_ChangeManagement
+start
+complete Activity_CreateRequest
+complete Activity_CheckFields requestComplete=true
+complete Activity_ClassifyChange changeType=normal
+complete Activity_CabReview approved=true
+complete Activity_PrepareRollbackPlan
+complete Activity_ImplementChange
+complete Activity_RunChecks checksPassed=false
+complete Activity_Rollback
+end Event_ChangeRolledBack

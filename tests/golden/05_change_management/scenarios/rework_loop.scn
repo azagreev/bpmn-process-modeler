@@ -1,0 +1,8 @@
+main Process_ChangeManagement
+start
+complete Activity_CreateRequest
+complete Activity_CheckFields requestComplete=false
+wait Activity_ReworkRequest
+complete Activity_ReworkRequest
+complete Activity_CheckFields requestComplete=true
+wait Activity_ClassifyChange
