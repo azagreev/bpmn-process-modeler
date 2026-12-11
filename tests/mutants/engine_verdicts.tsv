@@ -1,0 +1,37 @@
+# Camunda 7.24.0 embedded engine, default configuration (enforceHistoryTimeToLive=true), H2 in memory.
+# Produced by C7Matrix with helper process Process_Disburse and variables approved=true, onTime=true, clients=[a, b].
+# Columns: file, deploy, run, engine message. Recomputed by the engine CI job (stage 1b).
+file	deploy	run	message
+base_good1_collab.bpmn	DEPLOY_OK	RUN_OK	instance completed
+e_annotation_before_flow_nodes.bpmn	DEPLOY_FAIL	-	cvc-complex-type.2.4.a: Invalid content was found starting with element '{"http://www.omg.org/spec/BPMN/20100524/MODEL":startEvent}'. One of '{"http://www.omg.org/spec/BPMN/20100524/MODEL":artifact, "http://www.omg.org/spec/BPMN/20100524/MODEL":resourceRole, "…
+e_async_hyphen_attribute.bpmn	DEPLOY_OK	RUN_OK	instance completed
+e_camunda_calledElement.bpmn	DEPLOY_FAIL	-	Missing attribute 'calledElement' or 'caseRef' | resource e_camunda_calledElement.bpmn | line 27 | column 104
+e_child_order_inside_node.bpmn	DEPLOY_FAIL	-	cvc-complex-type.2.4.a: Invalid content was found starting with element '{"http://www.omg.org/spec/BPMN/20100524/MODEL":incoming}'. One of '{"http://www.omg.org/spec/BPMN/20100524/MODEL":outgoing, "http://www.omg.org/spec/BPMN/20100524/MODEL":ioSpecification, …
+e_collapsed_subprocess_without_plane.bpmn	DEPLOY_OK	RUN_OK	instance completed
+e_comment_before_xml_declaration.bpmn	DEPLOY_FAIL	-	ENGINE-09003 Could not parse 'e_comment_before_xml_declaration.bpmn'. The processing instruction target matching "[xX][mM][lL]" is not allowed.
+e_cyrillic_candidate_group.bpmn	DEPLOY_OK	RUN_OK	instance completed
+e_default_flow_has_condition.bpmn	DEPLOY_FAIL	-	Exclusive Gateway 'Gateway_Ok' has outgoing sequence flow 'Flow_No' which is the default flow but has a condition too. | resource e_default_flow_has_condition.bpmn
+e_di_shape_refs_missing_element.bpmn	DEPLOY_FAIL	-	Invalid reference in 'bpmnElement' attribute, activity Activity_Ghost not found | resource e_di_shape_refs_missing_element.bpmn | line 48 | column 78
+e_empty_subprocess.bpmn	DEPLOY_FAIL	-	subProcess must define a startEvent element | resource e_empty_subprocess.bpmn | line 27 | column 61
+e_empty_variableMappingClass.bpmn	DEPLOY_OK	RUN_FAIL	ENGINE-09008 Exception while instantiating class '': ENGINE-09017 Cannot load class '': 
+e_external_task_no_topic.bpmn	DEPLOY_FAIL	-	External tasks must specify a 'topic' attribute in the camunda namespace | resource e_external_task_no_topic.bpmn | line 26 | column 93
+e_feel_style_condition.bpmn	DEPLOY_OK	RUN_FAIL	condition expression returns non-Boolean: result has class java.lang.String and not java.lang.Boolean
+e_historyTimeToLive_bad_format.bpmn	DEPLOY_FAIL	-	Cannot parse historyTimeToLive: For input string: "180 days": Cannot parse historyTimeToLive: For input string: "180 days" | resource e_historyTimeToLive_bad_format.bpmn | line 9 | column 116
+e_initiator_without_declaration.bpmn	DEPLOY_OK	RUN_FAIL	Unknown property used in expression: ${initiator}. Cause: Cannot resolve identifier 'initiator'
+e_juel_reserved_word.bpmn	DEPLOY_FAIL	-	ENGINE-01009 Error while parsing process. Error parsing '${empty}': syntax error at position 7, encountered '}', expected <IDENTIFIER>|<STRING>|<FLOAT>|<INTEGER>|'true'|'false'|'null'|'-'|'!'|'not'|'empty'|'('.
+e_multiInstance_inputCollection.bpmn	DEPLOY_FAIL	-	cvc-complex-type.3.2.2: Attribute 'inputCollection' is not allowed to appear in element 'bpmn:multiInstanceLoopCharacteristics'. | resource e_multiInstance_inputCollection.bpmn | line 26 | column 261 * Either loopCardinality or loopDataInputRef/activiti:collec…
+e_no_historyTimeToLive.bpmn	DEPLOY_FAIL	-	ENGINE-12018 History Time To Live (TTL) cannot be null. TTL is necessary for the History Cleanup to work. The following options are possible: * Set historyTimeToLive in the model * Set a default historyTimeToLive as a global process engine configuration * (Not…
+e_no_targetNamespace.bpmn	DEPLOY_FAIL	-	cvc-complex-type.4: Attribute 'targetNamespace' must appear on element 'bpmn:definitions'. | resource e_no_targetNamespace.bpmn | line 2 | column 302
+e_service_task_no_implementation.bpmn	DEPLOY_FAIL	-	One of the attributes 'class', 'delegateExpression', 'type', or 'expression' is mandatory on serviceTask. If you are using a connector, make sure the connect process engine plugin is registered with the process engine. | resource e_service_task_no_implementati…
+e_single_xor_branch_with_condition.bpmn	DEPLOY_FAIL	-	Exclusive Gateway 'Gateway_Ok' has only one outgoing sequence flow ('Flow_Yes'). This is not allowed to have a condition. | resource e_single_xor_branch_with_condition.bpmn
+e_xor_flows_without_conditions.bpmn	DEPLOY_FAIL	-	Exclusive Gateway 'Gateway_Ok' has outgoing sequence flow 'Flow_Yes' without condition which is not the default flow. | resource e_xor_flows_without_conditions.bpmn * Exclusive Gateway 'Gateway_Ok' has outgoing sequence flow 'Flow_No' without condition which i…
+m_auto_loop.bpmn	DEPLOY_OK	RUN_OK	instance still waiting at [Activity_Notify]
+m_dangling_flow.bpmn	DEPLOY_FAIL	-	cvc-id.1: There is no ID/IDREF binding for IDREF 'Activity_Missing'. | resource m_dangling_flow.bpmn | line 63 | column 20 * Invalid destination 'Activity_Missing' of sequence flow 'Flow_3' | resource m_dangling_flow.bpmn | line 34 | column 94
+m_duplicate_id.bpmn	DEPLOY_FAIL	-	cvc-id.2: There are multiple occurrences of ID value 'EndEvent_Done'. | resource m_duplicate_id.bpmn | line 29 | column 63 * cvc-attribute.3: The value 'EndEvent_Done' of attribute 'id' on element 'bpmn:endEvent' is not valid with respect to its type, 'ID'. | …
+m_english_name.bpmn	DEPLOY_OK	RUN_OK	instance completed
+m_lane_ref_missing_node.bpmn	DEPLOY_FAIL	-	cvc-id.1: There is no ID/IDREF binding for IDREF 'Activity_Ghost'. | resource m_lane_ref_missing_node.bpmn | line 63 | column 20
+m_missing_edge.bpmn	DEPLOY_OK	RUN_OK	instance completed
+m_missing_shape.bpmn	DEPLOY_OK	RUN_OK	instance completed
+m_msgflow_inside_pool.bpmn	DEPLOY_OK	RUN_OK	instance completed
+m_no_di.bpmn	DEPLOY_OK	RUN_OK	instance completed
+m_no_start_event.bpmn	DEPLOY_FAIL	-	process must define a startEvent element | resource m_no_start_event.bpmn | line 9 | column 113

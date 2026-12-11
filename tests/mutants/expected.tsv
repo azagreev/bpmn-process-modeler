@@ -1,0 +1,35 @@
+# Expected engine verdict per mutant: rejected_at_deploy | failed_at_run | accepted, and a fragment of the engine message.
+# accepted mutants are faults the engine does not catch (DI, language, lanes): other checks must catch them.
+file	expected	error_fragment
+e_annotation_before_flow_nodes.bpmn	rejected_at_deploy	cvc-complex-type.2.4.a
+e_async_hyphen_attribute.bpmn	accepted	
+e_camunda_calledElement.bpmn	rejected_at_deploy	Missing attribute 'calledElement' or 'caseRef'
+e_child_order_inside_node.bpmn	rejected_at_deploy	cvc-complex-type.2.4.a
+e_collapsed_subprocess_without_plane.bpmn	accepted	
+e_comment_before_xml_declaration.bpmn	rejected_at_deploy	ENGINE-09003
+e_cyrillic_candidate_group.bpmn	accepted	
+e_default_flow_has_condition.bpmn	rejected_at_deploy	which is the default flow but has a condition too
+e_di_shape_refs_missing_element.bpmn	rejected_at_deploy	Invalid reference in 'bpmnElement' attribute
+e_empty_subprocess.bpmn	rejected_at_deploy	subProcess must define a startEvent element
+e_empty_variableMappingClass.bpmn	failed_at_run	ENGINE-09008
+e_external_task_no_topic.bpmn	rejected_at_deploy	External tasks must specify a 'topic' attribute
+e_feel_style_condition.bpmn	failed_at_run	condition expression returns non-Boolean
+e_historyTimeToLive_bad_format.bpmn	rejected_at_deploy	Cannot parse historyTimeToLive
+e_initiator_without_declaration.bpmn	failed_at_run	Cannot resolve identifier 'initiator'
+e_juel_reserved_word.bpmn	rejected_at_deploy	ENGINE-01009
+e_multiInstance_inputCollection.bpmn	rejected_at_deploy	cvc-complex-type.3.2.2
+e_no_historyTimeToLive.bpmn	rejected_at_deploy	ENGINE-12018
+e_no_targetNamespace.bpmn	rejected_at_deploy	Attribute 'targetNamespace' must appear
+e_service_task_no_implementation.bpmn	rejected_at_deploy	is mandatory on serviceTask
+e_single_xor_branch_with_condition.bpmn	rejected_at_deploy	This is not allowed to have a condition
+e_xor_flows_without_conditions.bpmn	rejected_at_deploy	without condition which is not the default flow
+m_auto_loop.bpmn	accepted	
+m_dangling_flow.bpmn	rejected_at_deploy	cvc-id.1
+m_duplicate_id.bpmn	rejected_at_deploy	cvc-id.2
+m_english_name.bpmn	accepted	
+m_lane_ref_missing_node.bpmn	rejected_at_deploy	cvc-id.1
+m_missing_edge.bpmn	accepted	
+m_missing_shape.bpmn	accepted	
+m_msgflow_inside_pool.bpmn	accepted	
+m_no_di.bpmn	accepted	
+m_no_start_event.bpmn	rejected_at_deploy	process must define a startEvent element

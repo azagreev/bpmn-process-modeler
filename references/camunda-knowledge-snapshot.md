@@ -268,7 +268,7 @@ Assignment-атрибуты (`camunda:assignee`, `camunda:candidateUsers`, `camu
 ```
 Движок записывает в переменную пользователя, от имени которого запущен процесс. Без аутентифицированного пользователя она пустая, и задача создаётся без исполнителя, поэтому рядом ставится «⚠ Допущение: процесс запускает аутентифицированный пользователь — иначе задача создаётся без исполнителя».
 
-> проверено движком: прогон входа A (командировка) на движке 7.24.0 — без `camunda:initiator` старт отклонён: `Unknown property used in expression: ${initiator}. Cause: Cannot resolve identifier 'initiator'`.
+> проверено движком: мутация `e_initiator_without_declaration` — `${initiator}` без `camunda:initiator`: экземпляр не стартует (`Unknown property used in expression: ${initiator}. Cause: Cannot resolve identifier 'initiator'`).
 
 **Message Start Event (триггер — сообщение):**
 ```xml

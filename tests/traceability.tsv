@@ -1,0 +1,22 @@
+# Rule -> mutant that breaks it -> engine verdict (tests/mutants/engine_verdicts.tsv).
+# Stage 3 adds the validator rule id, stage 4 the reference section.
+rule	mutant	engine_verdict
+historyTimeToLive on every executable process	e_no_historyTimeToLive.bpmn	rejected_at_deploy
+historyTimeToLive is an ISO 8601 duration or a number of days	e_historyTimeToLive_bad_format.bpmn	rejected_at_deploy
+callActivity uses plain calledElement, not camunda:calledElement	e_camunda_calledElement.bpmn	rejected_at_deploy
+no empty camunda:variableMappingClass on callActivity	e_empty_variableMappingClass.bpmn	failed_at_run
+multi-instance uses camunda:collection, not inputCollection	e_multiInstance_inputCollection.bpmn	rejected_at_deploy
+conditions are JUEL ${...}, never FEEL = ...	e_feel_style_condition.bpmn	failed_at_run
+no JUEL reserved word as a variable name	e_juel_reserved_word.bpmn	rejected_at_deploy
+every non-default XOR branch has a condition	e_xor_flows_without_conditions.bpmn	rejected_at_deploy
+default flow has no condition	e_default_flow_has_condition.bpmn	rejected_at_deploy
+single outgoing XOR branch has no condition	e_single_xor_branch_with_condition.bpmn	rejected_at_deploy
+textAnnotation and association come after flow nodes	e_annotation_before_flow_nodes.bpmn	rejected_at_deploy
+BPMN20.xsd child order inside a node (incoming before outgoing)	e_child_order_inside_node.bpmn	rejected_at_deploy
+${initiator} needs camunda:initiator on the process start event	e_initiator_without_declaration.bpmn	failed_at_run
+embedded subProcess has its own start event	e_empty_subprocess.bpmn	rejected_at_deploy
+external serviceTask has camunda:topic	e_external_task_no_topic.bpmn	rejected_at_deploy
+serviceTask has an implementation	e_service_task_no_implementation.bpmn	rejected_at_deploy
+definitions has targetNamespace	e_no_targetNamespace.bpmn	rejected_at_deploy
+nothing before the XML declaration	e_comment_before_xml_declaration.bpmn	rejected_at_deploy
+collapsed subProcess has its own BPMNPlane (engine accepts; Modeler check in stage 2)	e_collapsed_subprocess_without_plane.bpmn	accepted

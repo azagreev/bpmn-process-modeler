@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:collaboration id="Collaboration_1">
+    <bpmn:participant id="Participant_Bank" name="Банк" processRef="Process_Loan"/>
+    <bpmn:participant id="Participant_Client" name="Клиент"/>
+    <bpmn:messageFlow id="MessageFlow_1" name="Уведомление" sourceRef="Activity_Notify" targetRef="Participant_Client"/>
+  </bpmn:collaboration>
+  <bpmn:message id="Message_Unused" name="Message_Unused"/>
+  <bpmn:process id="Process_Loan" name="Одобрение заявки" isExecutable="true" camunda:historyTimeToLive="180 days">
+    <bpmn:laneSet id="LaneSet_1">
+      <bpmn:lane id="Lane_Manager" name="Менеджер">
+        <bpmn:flowNodeRef>StartEvent_1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Activity_Check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Ok</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_Rejected</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_System" name="Система">
+        <bpmn:flowNodeRef>Activity_Notify</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Activity_Sub</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_Done</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="StartEvent_1" name="Заявка подана"><bpmn:outgoing>Flow_1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:userTask id="Activity_Check" name="Проверить заявку" camunda:candidateGroups="managers"><bpmn:incoming>Flow_1</bpmn:incoming><bpmn:outgoing>Flow_2</bpmn:outgoing></bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Ok" name="Заявка одобрена?" default="Flow_No"><bpmn:incoming>Flow_2</bpmn:incoming><bpmn:outgoing>Flow_Yes</bpmn:outgoing><bpmn:outgoing>Flow_No</bpmn:outgoing></bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Activity_Notify" name="Уведомить клиента" camunda:type="external" camunda:topic="notify"><bpmn:incoming>Flow_Yes</bpmn:incoming><bpmn:outgoing>Flow_3</bpmn:outgoing></bpmn:serviceTask>
+    <bpmn:callActivity id="Activity_Sub" name="Выдать кредит" calledElement="Process_Disburse"><bpmn:incoming>Flow_3</bpmn:incoming><bpmn:outgoing>Flow_4</bpmn:outgoing></bpmn:callActivity>
+    <bpmn:endEvent id="EndEvent_Done" name="Кредит выдан"><bpmn:incoming>Flow_4</bpmn:incoming></bpmn:endEvent>
+    <bpmn:endEvent id="EndEvent_Rejected" name="Заявка отклонена"><bpmn:incoming>Flow_No</bpmn:incoming></bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Activity_Check"/>
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Activity_Check" targetRef="Gateway_Ok"/>
+    <bpmn:sequenceFlow id="Flow_Yes" name="Да" sourceRef="Gateway_Ok" targetRef="Activity_Notify"><bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${approved}</bpmn:conditionExpression></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_No" name="Нет" sourceRef="Gateway_Ok" targetRef="EndEvent_Rejected"/>
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Activity_Notify" targetRef="Activity_Sub"/>
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Activity_Sub" targetRef="EndEvent_Done"/>
+    <bpmn:textAnnotation id="TextAnnotation_1"><bpmn:text>⚠ Уточнить: срок проверки</bpmn:text></bpmn:textAnnotation>
+    <bpmn:association id="Association_1" sourceRef="Activity_Check" targetRef="TextAnnotation_1"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1">
+      <bpmndi:BPMNShape id="Participant_Bank_di" bpmnElement="Participant_Bank" isHorizontal="true"><dc:Bounds x="120" y="60" width="900" height="360"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_Client_di" bpmnElement="Participant_Client" isHorizontal="true"><dc:Bounds x="120" y="460" width="900" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Manager_di" bpmnElement="Lane_Manager" isHorizontal="true"><dc:Bounds x="150" y="60" width="870" height="180"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_System_di" bpmnElement="Lane_System" isHorizontal="true"><dc:Bounds x="150" y="240" width="870" height="180"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1"><dc:Bounds x="202" y="132" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_Check_di" bpmnElement="Activity_Check"><dc:Bounds x="290" y="110" width="100" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Ok_di" bpmnElement="Gateway_Ok" isMarkerVisible="true"><dc:Bounds x="445" y="125" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_Notify_di" bpmnElement="Activity_Notify"><dc:Bounds x="420" y="290" width="100" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_Sub_di" bpmnElement="Activity_Sub"><dc:Bounds x="580" y="290" width="100" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_Done_di" bpmnElement="EndEvent_Done"><dc:Bounds x="742" y="312" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_Rejected_di" bpmnElement="EndEvent_Rejected"><dc:Bounds x="582" y="132" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_1_di" bpmnElement="TextAnnotation_1"><dc:Bounds x="300" y="70" width="180" height="30"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1"><di:waypoint x="238" y="150"/><di:waypoint x="290" y="150"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2"><di:waypoint x="390" y="150"/><di:waypoint x="445" y="150"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Yes_di" bpmnElement="Flow_Yes"><di:waypoint x="470" y="175"/><di:waypoint x="470" y="290"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_No_di" bpmnElement="Flow_No"><di:waypoint x="495" y="150"/><di:waypoint x="582" y="150"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_3_di" bpmnElement="Flow_3"><di:waypoint x="520" y="330"/><di:waypoint x="580" y="330"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_4_di" bpmnElement="Flow_4"><di:waypoint x="680" y="330"/><di:waypoint x="742" y="330"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_1_di" bpmnElement="Association_1"><di:waypoint x="340" y="110"/><di:waypoint x="340" y="100"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_1_di" bpmnElement="MessageFlow_1"><di:waypoint x="470" y="370"/><di:waypoint x="470" y="460"/></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -19,6 +19,7 @@ ENGINE_VERIFIED_RULES = (
     "e_xor_flows_without_conditions",
     "e_default_flow_has_condition",
     "e_annotation_before_flow_nodes",
+    "e_initiator_without_declaration",
 )
 ENGINE_MARK = "проверено движком"
 

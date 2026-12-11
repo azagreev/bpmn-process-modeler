@@ -121,13 +121,14 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/release -v
 
 ## Tag and release
 
-After the PR is merged, create an annotated signed tag on the merge commit:
+The tag is always placed on an explicit commit SHA: the merge commit of the release PR, written out in full. Never tag `HEAD` of `main`: later PRs (tests, tooling) may already be merged on top of the release commit.
 
 ```bash
-git switch main
 git fetch origin main
-git merge --ff-only origin/main
-git tag -s vX.Y.Z "$(git rev-parse HEAD)" -m "Release vX.Y.Z - <summary>"
+RELEASE_SHA=<full SHA of the release PR merge commit>
+git cat-file -t "$RELEASE_SHA"            # must print: commit
+git show -s --format='%H %s' "$RELEASE_SHA"  # check it is the release PR
+git tag -s vX.Y.Z "$RELEASE_SHA" -m "Release vX.Y.Z - <summary>"
 git push origin vX.Y.Z
 ```
 
