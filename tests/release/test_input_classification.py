@@ -77,7 +77,7 @@ class InputClassificationTests(unittest.TestCase):
         for scenario in ("Pure text", "Mixed input", "zeebe namespace", "Unsupported format", "Invalid XML"):
             self.assertIn(scenario, text)
         self.assertIn(DIAGRAM_CONVERTER_URL, text)
-        self.assertIn("Validate/Fix mode is planned for v2.4.0", text)
+        self.assertIn("Validate/Fix mode is planned for a later version", text)
 
 
 if __name__ == "__main__":

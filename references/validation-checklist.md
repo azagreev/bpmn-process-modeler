@@ -66,7 +66,7 @@ xmllint --noout --schema https://www.omg.org/spec/BPMN/20100524/DI.xsd process.b
 - **Смешивание C7 и C8 namespaces в одном файле.** Цель скилла — только Camunda 7. Использовать `camunda:*` атрибуты. Обнаружение `zeebe:*` — критичная ошибка.
 - Отсутствие `targetNamespace` на `<bpmn:definitions>` — по XSD обязателен. Допускается `targetNamespace="http://bpmn.io/schema/bpmn"` (дефолт Camunda Modeler) или любой URI.
 
-**Починка:** при сомнениях в элементе — вызвать `search_camunda_knowledge_sources` с конкретным вопросом.
+**Починка:** при сомнениях в элементе — сначала справочник `camunda-knowledge-snapshot.md`. Если элемента там нет или он описан в minimum-формате, можно спросить Context7 `query-docs` (библиотека `/websites/camunda_manual`) по правилам и в пределах лимита шага 5 из `SKILL.md`; в запрос идут только названия элементов и атрибутов. Без Context7 — «⚠ Уточнить» на узле.
 
 ---
 
