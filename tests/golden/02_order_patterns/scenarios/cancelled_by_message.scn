@@ -1,0 +1,5 @@
+main Process_Order
+start
+correlate OrderCancelled
+complete Activity_HandleCancel
+end EndEvent_CancelHandled

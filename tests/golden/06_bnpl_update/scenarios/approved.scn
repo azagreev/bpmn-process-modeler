@@ -1,0 +1,6 @@
+main Process_BNPL
+start
+complete Activity_CheckDocs
+complete Activity_Score scoringResult=approved
+complete Activity_NotifyClient
+end EndEvent_Approved

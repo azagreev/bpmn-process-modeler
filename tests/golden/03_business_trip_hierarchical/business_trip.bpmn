@@ -1,0 +1,553 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Camunda knowledge: snapshot v1.0 (2026-04-26) only; Context7 unavailable (not connected) -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  id="Definitions_BusinessTripApproval"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  exporter="bpmn-process-modeler skill"
+                  exporterVersion="2.4.0">
+
+  <bpmn:collaboration id="Collaboration_BusinessTrip">
+    <bpmn:participant id="Participant_Company" name="Согласование командировки" processRef="Process_BusinessTripApproval"/>
+  </bpmn:collaboration>
+
+  <bpmn:process id="Process_BusinessTripApproval" name="Согласование командировки" isExecutable="true" camunda:historyTimeToLive="P180D">
+    <bpmn:documentation>Сотрудник подаёт заявку на командировку, руководитель её рассматривает. Если бюджет больше 100 000 рублей, заявку дополнительно согласует финансовый директор. Затем система бронирует билеты и уведомляет сотрудника.</bpmn:documentation>
+    <bpmn:laneSet id="LaneSet_BusinessTrip">
+      <bpmn:lane id="Lane_Employee" name="Сотрудник">
+        <bpmn:flowNodeRef>Event_TripRequested</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Activity_SubmissionPhase</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Approvers" name="Согласующие (руководитель, финансовый директор)">
+        <bpmn:flowNodeRef>Activity_ApprovalPhase</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Event_RequestRejected</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Event_RequestRejectedEnd</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_System" name="Система">
+        <bpmn:flowNodeRef>Activity_BookingPhase</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Event_TripApproved</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:startEvent id="Event_TripRequested" name="Нужна командировка" camunda:initiator="initiator">
+      <bpmn:outgoing>Flow_Start_Submission</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <!-- Фаза 1: подача заявки -->
+    <bpmn:subProcess id="Activity_SubmissionPhase" name="Подача заявки">
+      <bpmn:incoming>Flow_Start_Submission</bpmn:incoming>
+      <bpmn:outgoing>Flow_Submission_Approval</bpmn:outgoing>
+      <bpmn:startEvent id="Event_SubmissionStarted" name="Подача заявки начата">
+        <bpmn:outgoing>Flow_SubmissionStarted_Submit</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:userTask id="Activity_SubmitRequest" name="Подать заявку на командировку" camunda:assignee="${initiator}">
+        <bpmn:documentation>Сотрудник заполняет заявку на командировку, включая бюджет командировки в рублях (переменная budget).</bpmn:documentation>
+        <bpmn:incoming>Flow_SubmissionStarted_Submit</bpmn:incoming>
+        <bpmn:outgoing>Flow_Submit_Submitted</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:endEvent id="Event_RequestSubmitted" name="Заявка подана">
+        <bpmn:incoming>Flow_Submit_Submitted</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="Flow_SubmissionStarted_Submit" sourceRef="Event_SubmissionStarted" targetRef="Activity_SubmitRequest"/>
+      <bpmn:sequenceFlow id="Flow_Submit_Submitted" sourceRef="Activity_SubmitRequest" targetRef="Event_RequestSubmitted"/>
+      <bpmn:textAnnotation id="TextAnnotation_Assumption_2">
+        <bpmn:text>⚠ Допущение: процесс запускает аутентифицированный пользователь — иначе задача создаётся без исполнителя.
+Заявку подаёт сотрудник, запустивший процесс (camunda:initiator на стартовом событии процесса).</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:textAnnotation id="TextAnnotation_Assumption_3">
+        <bpmn:text>⚠ Допущение: система-источник данных заявки не указана; бюджет вводит сотрудник в форме заявки.
+В исходнике источник данных не указан, принят default категории data_ownership.</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:association id="Association_Assumption_2" sourceRef="Activity_SubmitRequest" targetRef="TextAnnotation_Assumption_2"/>
+      <bpmn:association id="Association_Assumption_3" sourceRef="Activity_SubmitRequest" targetRef="TextAnnotation_Assumption_3"/>
+    </bpmn:subProcess>
+
+    <!-- Фаза 2: согласование заявки -->
+    <bpmn:subProcess id="Activity_ApprovalPhase" name="Согласование заявки">
+      <bpmn:incoming>Flow_Submission_Approval</bpmn:incoming>
+      <bpmn:outgoing>Flow_Approval_Booking</bpmn:outgoing>
+      <bpmn:startEvent id="Event_ApprovalStarted" name="Заявка поступила на согласование">
+        <bpmn:outgoing>Flow_ApprovalStarted_Review</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:userTask id="Activity_ReviewRequest" name="Рассмотреть заявку" camunda:candidateGroups="managers">
+        <bpmn:documentation>Руководитель рассматривает заявку сотрудника и принимает решение (переменная managerApproved: true — одобрено, false — отклонено).</bpmn:documentation>
+        <bpmn:incoming>Flow_ApprovalStarted_Review</bpmn:incoming>
+        <bpmn:outgoing>Flow_Review_ManagerDecision</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:exclusiveGateway id="Gateway_ManagerDecision" name="Руководитель одобрил?" default="Flow_ManagerDecision_RejectedByManager">
+        <bpmn:incoming>Flow_Review_ManagerDecision</bpmn:incoming>
+        <bpmn:outgoing>Flow_ManagerDecision_BudgetThreshold</bpmn:outgoing>
+        <bpmn:outgoing>Flow_ManagerDecision_RejectedByManager</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:endEvent id="Event_RejectedByManager" name="Отклонено руководителем">
+        <bpmn:incoming>Flow_ManagerDecision_RejectedByManager</bpmn:incoming>
+        <bpmn:errorEventDefinition id="ErrorEventDefinition_RejectedByManager" errorRef="Error_RequestRejected"/>
+      </bpmn:endEvent>
+      <bpmn:exclusiveGateway id="Gateway_BudgetThreshold" name="Бюджет более 100 000 ₽?" default="Flow_BudgetThreshold_ApprovalJoin">
+        <bpmn:incoming>Flow_ManagerDecision_BudgetThreshold</bpmn:incoming>
+        <bpmn:outgoing>Flow_BudgetThreshold_CfoApprove</bpmn:outgoing>
+        <bpmn:outgoing>Flow_BudgetThreshold_ApprovalJoin</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:userTask id="Activity_ApproveByCfo" name="Согласовать заявку" camunda:candidateGroups="finance-director">
+        <bpmn:documentation>Финансовый директор дополнительно согласует заявку с бюджетом больше 100 000 рублей (переменная cfoApproved: true — одобрено, false — отклонено).</bpmn:documentation>
+        <bpmn:incoming>Flow_BudgetThreshold_CfoApprove</bpmn:incoming>
+        <bpmn:outgoing>Flow_CfoApprove_CfoDecision</bpmn:outgoing>
+      </bpmn:userTask>
+      <bpmn:exclusiveGateway id="Gateway_CfoDecision" name="Финансовый директор одобрил?" default="Flow_CfoDecision_RejectedByCfo">
+        <bpmn:incoming>Flow_CfoApprove_CfoDecision</bpmn:incoming>
+        <bpmn:outgoing>Flow_CfoDecision_ApprovalJoin</bpmn:outgoing>
+        <bpmn:outgoing>Flow_CfoDecision_RejectedByCfo</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:endEvent id="Event_RejectedByCfo" name="Отклонено финансовым директором">
+        <bpmn:incoming>Flow_CfoDecision_RejectedByCfo</bpmn:incoming>
+        <bpmn:errorEventDefinition id="ErrorEventDefinition_RejectedByCfo" errorRef="Error_RequestRejected"/>
+      </bpmn:endEvent>
+      <bpmn:exclusiveGateway id="Gateway_ApprovalJoin">
+        <bpmn:incoming>Flow_BudgetThreshold_ApprovalJoin</bpmn:incoming>
+        <bpmn:incoming>Flow_CfoDecision_ApprovalJoin</bpmn:incoming>
+        <bpmn:outgoing>Flow_ApprovalJoin_RequestApproved</bpmn:outgoing>
+      </bpmn:exclusiveGateway>
+      <bpmn:endEvent id="Event_RequestApproved" name="Заявка согласована">
+        <bpmn:incoming>Flow_ApprovalJoin_RequestApproved</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="Flow_ApprovalStarted_Review" sourceRef="Event_ApprovalStarted" targetRef="Activity_ReviewRequest"/>
+      <bpmn:sequenceFlow id="Flow_Review_ManagerDecision" sourceRef="Activity_ReviewRequest" targetRef="Gateway_ManagerDecision"/>
+      <bpmn:sequenceFlow id="Flow_ManagerDecision_BudgetThreshold" name="Да" sourceRef="Gateway_ManagerDecision" targetRef="Gateway_BudgetThreshold">
+        <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${managerApproved == true}</bpmn:conditionExpression>
+      </bpmn:sequenceFlow>
+      <bpmn:sequenceFlow id="Flow_ManagerDecision_RejectedByManager" name="Нет" sourceRef="Gateway_ManagerDecision" targetRef="Event_RejectedByManager"/>
+      <bpmn:sequenceFlow id="Flow_BudgetThreshold_CfoApprove" name="Более 100 000 ₽" sourceRef="Gateway_BudgetThreshold" targetRef="Activity_ApproveByCfo">
+        <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${budget &gt; 100000}</bpmn:conditionExpression>
+      </bpmn:sequenceFlow>
+      <bpmn:sequenceFlow id="Flow_BudgetThreshold_ApprovalJoin" name="100 000 ₽ или меньше" sourceRef="Gateway_BudgetThreshold" targetRef="Gateway_ApprovalJoin"/>
+      <bpmn:sequenceFlow id="Flow_CfoApprove_CfoDecision" sourceRef="Activity_ApproveByCfo" targetRef="Gateway_CfoDecision"/>
+      <bpmn:sequenceFlow id="Flow_CfoDecision_ApprovalJoin" name="Да" sourceRef="Gateway_CfoDecision" targetRef="Gateway_ApprovalJoin">
+        <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${cfoApproved == true}</bpmn:conditionExpression>
+      </bpmn:sequenceFlow>
+      <bpmn:sequenceFlow id="Flow_CfoDecision_RejectedByCfo" name="Нет" sourceRef="Gateway_CfoDecision" targetRef="Event_RejectedByCfo"/>
+      <bpmn:sequenceFlow id="Flow_ApprovalJoin_RequestApproved" sourceRef="Gateway_ApprovalJoin" targetRef="Event_RequestApproved"/>
+      <bpmn:textAnnotation id="TextAnnotation_1">
+        <bpmn:text>⚠ Уточнить: кто рассматривает заявку — любой участник группы managers или непосредственный руководитель сотрудника? Группа финансового директора в Camunda — finance-director?</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:textAnnotation id="TextAnnotation_Assumption_4">
+        <bpmn:text>⚠ Допущение: сроки рассмотрения — по регламенту, таймеры в схеме не заданы.
+В исходнике сроки не указаны, принят default категории slas.</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:textAnnotation id="TextAnnotation_2">
+        <bpmn:text>⚠ Уточнить: откуда берётся переменная managerApproved (сейчас — из формы задачи руководителя)?</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:textAnnotation id="TextAnnotation_3">
+        <bpmn:text>⚠ Уточнить: откуда берётся переменная budget (форма заявки или учётная система)? Порог 100 000 ₽ — включительно в ветке «меньше».</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:textAnnotation id="TextAnnotation_4">
+        <bpmn:text>⚠ Уточнить: откуда берётся переменная cfoApproved (сейчас — из формы задачи финансового директора)?</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:association id="Association_1" sourceRef="Activity_ReviewRequest" targetRef="TextAnnotation_1"/>
+      <bpmn:association id="Association_Assumption_4" sourceRef="Activity_ReviewRequest" targetRef="TextAnnotation_Assumption_4"/>
+      <bpmn:association id="Association_2" sourceRef="Gateway_ManagerDecision" targetRef="TextAnnotation_2"/>
+      <bpmn:association id="Association_3" sourceRef="Gateway_BudgetThreshold" targetRef="TextAnnotation_3"/>
+      <bpmn:association id="Association_4" sourceRef="Gateway_CfoDecision" targetRef="TextAnnotation_4"/>
+    </bpmn:subProcess>
+
+    <bpmn:boundaryEvent id="Event_RequestRejected" name="Отказ в согласовании" attachedToRef="Activity_ApprovalPhase" cancelActivity="true">
+      <bpmn:outgoing>Flow_RequestRejected_End</bpmn:outgoing>
+      <bpmn:errorEventDefinition id="ErrorEventDefinition_RequestRejected" errorRef="Error_RequestRejected"/>
+    </bpmn:boundaryEvent>
+
+    <bpmn:endEvent id="Event_RequestRejectedEnd" name="Заявка отклонена">
+      <bpmn:incoming>Flow_RequestRejected_End</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- Фаза 3: бронирование и уведомление -->
+    <bpmn:subProcess id="Activity_BookingPhase" name="Бронирование билетов">
+      <bpmn:incoming>Flow_Approval_Booking</bpmn:incoming>
+      <bpmn:outgoing>Flow_Booking_End</bpmn:outgoing>
+      <bpmn:startEvent id="Event_BookingStarted" name="Заявка согласована">
+        <bpmn:outgoing>Flow_BookingStarted_Book</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:serviceTask id="Activity_BookTickets" name="Забронировать билеты" camunda:type="external" camunda:topic="book-tickets">
+        <bpmn:documentation>Система бронирует билеты по согласованной заявке.</bpmn:documentation>
+        <bpmn:incoming>Flow_BookingStarted_Book</bpmn:incoming>
+        <bpmn:outgoing>Flow_Book_Notify</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:sendTask id="Activity_NotifyEmployee" name="Уведомить сотрудника" camunda:type="external" camunda:topic="notify-employee">
+        <bpmn:documentation>После бронирования система отправляет сотруднику уведомление.</bpmn:documentation>
+        <bpmn:incoming>Flow_Book_Notify</bpmn:incoming>
+        <bpmn:outgoing>Flow_Notify_Notified</bpmn:outgoing>
+      </bpmn:sendTask>
+      <bpmn:endEvent id="Event_EmployeeNotified" name="Сотрудник уведомлён">
+        <bpmn:incoming>Flow_Notify_Notified</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="Flow_BookingStarted_Book" sourceRef="Event_BookingStarted" targetRef="Activity_BookTickets"/>
+      <bpmn:sequenceFlow id="Flow_Book_Notify" sourceRef="Activity_BookTickets" targetRef="Activity_NotifyEmployee"/>
+      <bpmn:sequenceFlow id="Flow_Notify_Notified" sourceRef="Activity_NotifyEmployee" targetRef="Event_EmployeeNotified"/>
+      <bpmn:textAnnotation id="TextAnnotation_5">
+        <bpmn:text>⚠ Уточнить: какая система бронирует билеты (topic book-tickets) и по какому каналу уведомляется сотрудник (topic notify-employee)?</bpmn:text>
+      </bpmn:textAnnotation>
+      <bpmn:association id="Association_5" sourceRef="Activity_BookTickets" targetRef="TextAnnotation_5"/>
+    </bpmn:subProcess>
+
+    <bpmn:endEvent id="Event_TripApproved" name="Командировка согласована">
+      <bpmn:incoming>Flow_Booking_End</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="Flow_Start_Submission" sourceRef="Event_TripRequested" targetRef="Activity_SubmissionPhase"/>
+    <bpmn:sequenceFlow id="Flow_Submission_Approval" sourceRef="Activity_SubmissionPhase" targetRef="Activity_ApprovalPhase"/>
+    <bpmn:sequenceFlow id="Flow_Approval_Booking" sourceRef="Activity_ApprovalPhase" targetRef="Activity_BookingPhase"/>
+    <bpmn:sequenceFlow id="Flow_RequestRejected_End" sourceRef="Event_RequestRejected" targetRef="Event_RequestRejectedEnd"/>
+    <bpmn:sequenceFlow id="Flow_Booking_End" sourceRef="Activity_BookingPhase" targetRef="Event_TripApproved"/>
+
+    <bpmn:textAnnotation id="TextAnnotation_Assumption_1">
+      <bpmn:text>⚠ Допущение: срок хранения истории процесса — 180 дней (перекрывает настройку движка по умолчанию).
+В исходнике срок хранения не указан.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:textAnnotation id="TextAnnotation_Assumption_5">
+      <bpmn:text>⚠ Допущение: при отказе руководителя или финансового директора заявка отклоняется и процесс завершается.
+В исходнике путь отказа не описан, принят default категории exception_paths.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_Assumption_1" sourceRef="Event_TripRequested" targetRef="TextAnnotation_Assumption_1"/>
+    <bpmn:association id="Association_Assumption_5" sourceRef="Event_RequestRejected" targetRef="TextAnnotation_Assumption_5"/>
+  </bpmn:process>
+
+  <bpmn:error id="Error_RequestRejected" name="Заявка отклонена" errorCode="REQUEST_REJECTED"/>
+
+  <!-- Level 0: обзор -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_Overview">
+    <bpmndi:BPMNPlane id="BPMNPlane_Overview" bpmnElement="Collaboration_BusinessTrip">
+      <bpmndi:BPMNShape id="Participant_Company_di" bpmnElement="Participant_Company" isHorizontal="true">
+        <dc:Bounds x="150" y="60" width="820" height="540"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Employee_di" bpmnElement="Lane_Employee" isHorizontal="true">
+        <dc:Bounds x="180" y="60" width="790" height="180"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Approvers_di" bpmnElement="Lane_Approvers" isHorizontal="true">
+        <dc:Bounds x="180" y="240" width="790" height="180"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_System_di" bpmnElement="Lane_System" isHorizontal="true">
+        <dc:Bounds x="180" y="420" width="790" height="180"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_TripRequested_di" bpmnElement="Event_TripRequested">
+        <dc:Bounds x="222" y="132" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="198" y="175" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_SubmissionPhase_di" bpmnElement="Activity_SubmissionPhase" isExpanded="false">
+        <dc:Bounds x="330" y="110" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_ApprovalPhase_di" bpmnElement="Activity_ApprovalPhase" isExpanded="false">
+        <dc:Bounds x="490" y="290" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_RequestRejected_di" bpmnElement="Event_RequestRejected">
+        <dc:Bounds x="522" y="352" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="440" y="392" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_RequestRejectedEnd_di" bpmnElement="Event_RequestRejectedEnd">
+        <dc:Bounds x="622" y="382" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="598" y="425" width="84" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_BookingPhase_di" bpmnElement="Activity_BookingPhase" isExpanded="false">
+        <dc:Bounds x="700" y="480" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_TripApproved_di" bpmnElement="Event_TripApproved">
+        <dc:Bounds x="862" y="502" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="838" y="545" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_Assumption_1_di" bpmnElement="TextAnnotation_Assumption_1">
+        <dc:Bounds x="185" y="66" width="135" height="60"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_Assumption_5_di" bpmnElement="TextAnnotation_Assumption_5">
+        <dc:Bounds x="200" y="450" width="260" height="70"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_Start_Submission_di" bpmnElement="Flow_Start_Submission">
+        <di:waypoint x="258" y="150"/>
+        <di:waypoint x="330" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Submission_Approval_di" bpmnElement="Flow_Submission_Approval">
+        <di:waypoint x="430" y="150"/>
+        <di:waypoint x="460" y="150"/>
+        <di:waypoint x="460" y="330"/>
+        <di:waypoint x="490" y="330"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Approval_Booking_di" bpmnElement="Flow_Approval_Booking">
+        <di:waypoint x="590" y="330"/>
+        <di:waypoint x="750" y="330"/>
+        <di:waypoint x="750" y="480"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_RequestRejected_End_di" bpmnElement="Flow_RequestRejected_End">
+        <di:waypoint x="540" y="388"/>
+        <di:waypoint x="540" y="400"/>
+        <di:waypoint x="622" y="400"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Booking_End_di" bpmnElement="Flow_Booking_End">
+        <di:waypoint x="800" y="520"/>
+        <di:waypoint x="862" y="520"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_Assumption_1_di" bpmnElement="Association_Assumption_1">
+        <di:waypoint x="240" y="132"/>
+        <di:waypoint x="240" y="126"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_Assumption_5_di" bpmnElement="Association_Assumption_5">
+        <di:waypoint x="522" y="370"/>
+        <di:waypoint x="330" y="370"/>
+        <di:waypoint x="330" y="450"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+  <!-- Level 1: Подача заявки -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_SubmissionPhase">
+    <bpmndi:BPMNPlane id="Activity_SubmissionPhase_plane" bpmnElement="Activity_SubmissionPhase">
+      <bpmndi:BPMNShape id="Event_SubmissionStarted_di" bpmnElement="Event_SubmissionStarted">
+        <dc:Bounds x="160" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="136" y="225" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_SubmitRequest_di" bpmnElement="Activity_SubmitRequest">
+        <dc:Bounds x="250" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_RequestSubmitted_di" bpmnElement="Event_RequestSubmitted">
+        <dc:Bounds x="412" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="388" y="225" width="84" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_Assumption_2_di" bpmnElement="TextAnnotation_Assumption_2">
+        <dc:Bounds x="400" y="40" width="300" height="70"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_Assumption_3_di" bpmnElement="TextAnnotation_Assumption_3">
+        <dc:Bounds x="150" y="290" width="300" height="70"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_SubmissionStarted_Submit_di" bpmnElement="Flow_SubmissionStarted_Submit">
+        <di:waypoint x="196" y="200"/>
+        <di:waypoint x="250" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Submit_Submitted_di" bpmnElement="Flow_Submit_Submitted">
+        <di:waypoint x="350" y="200"/>
+        <di:waypoint x="412" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_Assumption_2_di" bpmnElement="Association_Assumption_2">
+        <di:waypoint x="340" y="160"/>
+        <di:waypoint x="420" y="110"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_Assumption_3_di" bpmnElement="Association_Assumption_3">
+        <di:waypoint x="300" y="240"/>
+        <di:waypoint x="300" y="290"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+  <!-- Level 1: Согласование заявки -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_ApprovalPhase">
+    <bpmndi:BPMNPlane id="Activity_ApprovalPhase_plane" bpmnElement="Activity_ApprovalPhase">
+      <bpmndi:BPMNShape id="Event_ApprovalStarted_di" bpmnElement="Event_ApprovalStarted">
+        <dc:Bounds x="160" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="136" y="225" width="84" height="40"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_ReviewRequest_di" bpmnElement="Activity_ReviewRequest">
+        <dc:Bounds x="240" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_ManagerDecision_di" bpmnElement="Gateway_ManagerDecision" isMarkerVisible="true">
+        <dc:Bounds x="390" y="175" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="375" y="140" width="80" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_RejectedByManager_di" bpmnElement="Event_RejectedByManager">
+        <dc:Bounds x="397" y="302" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="373" y="345" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_BudgetThreshold_di" bpmnElement="Gateway_BudgetThreshold" isMarkerVisible="true">
+        <dc:Bounds x="490" y="175" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="470" y="232" width="90" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_ApproveByCfo_di" bpmnElement="Activity_ApproveByCfo">
+        <dc:Bounds x="600" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_CfoDecision_di" bpmnElement="Gateway_CfoDecision" isMarkerVisible="true">
+        <dc:Bounds x="750" y="175" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="730" y="232" width="90" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_RejectedByCfo_di" bpmnElement="Event_RejectedByCfo">
+        <dc:Bounds x="757" y="302" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="733" y="345" width="84" height="40"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_ApprovalJoin_di" bpmnElement="Gateway_ApprovalJoin" isMarkerVisible="true">
+        <dc:Bounds x="850" y="175" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_RequestApproved_di" bpmnElement="Event_RequestApproved">
+        <dc:Bounds x="952" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="928" y="225" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_1_di" bpmnElement="TextAnnotation_1">
+        <dc:Bounds x="160" y="10" width="300" height="70"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_Assumption_4_di" bpmnElement="TextAnnotation_Assumption_4">
+        <dc:Bounds x="160" y="400" width="200" height="70"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_2_di" bpmnElement="TextAnnotation_2">
+        <dc:Bounds x="460" y="290" width="200" height="60"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_3_di" bpmnElement="TextAnnotation_3">
+        <dc:Bounds x="520" y="10" width="260" height="60"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_4_di" bpmnElement="TextAnnotation_4">
+        <dc:Bounds x="830" y="290" width="200" height="60"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_ApprovalStarted_Review_di" bpmnElement="Flow_ApprovalStarted_Review">
+        <di:waypoint x="196" y="200"/>
+        <di:waypoint x="240" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Review_ManagerDecision_di" bpmnElement="Flow_Review_ManagerDecision">
+        <di:waypoint x="340" y="200"/>
+        <di:waypoint x="390" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ManagerDecision_BudgetThreshold_di" bpmnElement="Flow_ManagerDecision_BudgetThreshold">
+        <di:waypoint x="440" y="200"/>
+        <di:waypoint x="490" y="200"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="456" y="182" width="18" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ManagerDecision_RejectedByManager_di" bpmnElement="Flow_ManagerDecision_RejectedByManager">
+        <di:waypoint x="415" y="225"/>
+        <di:waypoint x="415" y="302"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="421" y="256" width="20" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_BudgetThreshold_CfoApprove_di" bpmnElement="Flow_BudgetThreshold_CfoApprove">
+        <di:waypoint x="540" y="200"/>
+        <di:waypoint x="600" y="200"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="542" y="160" width="56" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_BudgetThreshold_ApprovalJoin_di" bpmnElement="Flow_BudgetThreshold_ApprovalJoin">
+        <di:waypoint x="515" y="175"/>
+        <di:waypoint x="515" y="110"/>
+        <di:waypoint x="875" y="110"/>
+        <di:waypoint x="875" y="175"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="640" y="88" width="120" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CfoApprove_CfoDecision_di" bpmnElement="Flow_CfoApprove_CfoDecision">
+        <di:waypoint x="700" y="200"/>
+        <di:waypoint x="750" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CfoDecision_ApprovalJoin_di" bpmnElement="Flow_CfoDecision_ApprovalJoin">
+        <di:waypoint x="800" y="200"/>
+        <di:waypoint x="850" y="200"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="816" y="182" width="18" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CfoDecision_RejectedByCfo_di" bpmnElement="Flow_CfoDecision_RejectedByCfo">
+        <di:waypoint x="775" y="225"/>
+        <di:waypoint x="775" y="302"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="781" y="256" width="20" height="14"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ApprovalJoin_RequestApproved_di" bpmnElement="Flow_ApprovalJoin_RequestApproved">
+        <di:waypoint x="900" y="200"/>
+        <di:waypoint x="952" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_1_di" bpmnElement="Association_1">
+        <di:waypoint x="290" y="160"/>
+        <di:waypoint x="290" y="80"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_Assumption_4_di" bpmnElement="Association_Assumption_4">
+        <di:waypoint x="270" y="240"/>
+        <di:waypoint x="270" y="400"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_2_di" bpmnElement="Association_2">
+        <di:waypoint x="430" y="215"/>
+        <di:waypoint x="490" y="290"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_3_di" bpmnElement="Association_3">
+        <di:waypoint x="503" y="188"/>
+        <di:waypoint x="560" y="70"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_4_di" bpmnElement="Association_4">
+        <di:waypoint x="790" y="215"/>
+        <di:waypoint x="850" y="290"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+  <!-- Level 1: Бронирование билетов -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_BookingPhase">
+    <bpmndi:BPMNPlane id="Activity_BookingPhase_plane" bpmnElement="Activity_BookingPhase">
+      <bpmndi:BPMNShape id="Event_BookingStarted_di" bpmnElement="Event_BookingStarted">
+        <dc:Bounds x="160" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="136" y="225" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_BookTickets_di" bpmnElement="Activity_BookTickets">
+        <dc:Bounds x="240" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_NotifyEmployee_di" bpmnElement="Activity_NotifyEmployee">
+        <dc:Bounds x="390" y="160" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_EmployeeNotified_di" bpmnElement="Event_EmployeeNotified">
+        <dc:Bounds x="542" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="518" y="225" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_5_di" bpmnElement="TextAnnotation_5">
+        <dc:Bounds x="240" y="40" width="300" height="70"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_BookingStarted_Book_di" bpmnElement="Flow_BookingStarted_Book">
+        <di:waypoint x="196" y="200"/>
+        <di:waypoint x="240" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Book_Notify_di" bpmnElement="Flow_Book_Notify">
+        <di:waypoint x="340" y="200"/>
+        <di:waypoint x="390" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Notify_Notified_di" bpmnElement="Flow_Notify_Notified">
+        <di:waypoint x="490" y="200"/>
+        <di:waypoint x="542" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_5_di" bpmnElement="Association_5">
+        <di:waypoint x="290" y="160"/>
+        <di:waypoint x="290" y="110"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

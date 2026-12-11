@@ -1,0 +1,6 @@
+main Process_BusinessTripApproval
+start
+complete Activity_SubmitRequest budget=150000
+complete Activity_ReviewRequest managerApproved=true
+complete Activity_ApproveByCfo cfoApproved=false
+end Event_RequestRejectedEnd

@@ -1,0 +1,6 @@
+main Process_Loan
+stub Process_Disburse
+start
+complete Activity_Check approved=true
+complete Activity_Notify
+end EndEvent_Done

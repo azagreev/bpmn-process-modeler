@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Camunda knowledge: snapshot v1.0 (2026-04-26) only; Context7 unavailable (not connected) -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  id="Definitions_SupplierOnboarding"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  exporter="bpmn-process-modeler skill"
+                  exporterVersion="2.4.0">
+
+  <bpmn:collaboration id="Collaboration_SupplierOnboarding">
+    <bpmn:participant id="Participant_Company" name="Подключение нового поставщика" processRef="Process_SupplierOnboarding"/>
+  </bpmn:collaboration>
+
+  <bpmn:process id="Process_SupplierOnboarding" name="Подключение нового поставщика" isExecutable="true" camunda:historyTimeToLive="P180D">
+    <bpmn:laneSet id="LaneSet_SupplierOnboarding">
+      <bpmn:lane id="Lane_ProcurementManager" name="Менеджер по закупкам">
+        <bpmn:flowNodeRef>Event_SupplierOnboardingRequested</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Activity_RegisterSupplier</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_System" name="Информационная система">
+        <bpmn:flowNodeRef>Activity_CheckCounterparty</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Activity_CreateSupplierCardInErp</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Event_SupplierOnboarded</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Lawyer" name="Юрист">
+        <bpmn:flowNodeRef>Activity_ReviewSupplierDocument</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:startEvent id="Event_SupplierOnboardingRequested" name="Требуется подключить поставщика">
+      <bpmn:outgoing>Flow_Start_RegisterSupplier</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:userTask id="Activity_RegisterSupplier" name="Зарегистрировать поставщика" camunda:candidateGroups="procurementManagers">
+      <bpmn:documentation>Менеджер по закупкам регистрирует нового поставщика в системе. Группа кандидатов procurementManagers — техническое имя группы Camunda, подставлено моделью (в исходнике не указано).</bpmn:documentation>
+      <bpmn:incoming>Flow_Start_RegisterSupplier</bpmn:incoming>
+      <bpmn:outgoing>Flow_RegisterSupplier_CheckCounterparty</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:callActivity id="Activity_CheckCounterparty" name="Проверить контрагента" calledElement="counterparty_check" camunda:calledElementBinding="latest">
+      <bpmn:documentation>Запускается отдельный, уже развёрнутый в Camunda процесс «Проверка контрагента» с ключом counterparty_check. Процесс подключения поставщика ждёт его завершения. В вызываемый процесс передаются все переменные.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:in variables="all"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_RegisterSupplier_CheckCounterparty</bpmn:incoming>
+      <bpmn:outgoing>Flow_CheckCounterparty_ReviewSupplierDocument</bpmn:outgoing>
+    </bpmn:callActivity>
+
+    <bpmn:userTask id="Activity_ReviewSupplierDocument" name="Проверить документ поставщика" camunda:candidateGroups="lawyers">
+      <bpmn:documentation>Юрист проверяет каждый документ из пакета документов поставщика. Документы проверяются параллельно: одна задача на один документ (параллельный multi-instance по коллекции supplierDocuments, текущий документ — переменная supplierDocument). Шаг завершается, когда проверены все документы. Группа кандидатов lawyers — техническое имя группы Camunda, подставлено моделью.</bpmn:documentation>
+      <bpmn:incoming>Flow_CheckCounterparty_ReviewSupplierDocument</bpmn:incoming>
+      <bpmn:outgoing>Flow_ReviewSupplierDocument_CreateSupplierCardInErp</bpmn:outgoing>
+      <bpmn:multiInstanceLoopCharacteristics isSequential="false" camunda:collection="${supplierDocuments}" camunda:elementVariable="supplierDocument"/>
+    </bpmn:userTask>
+
+    <bpmn:serviceTask id="Activity_CreateSupplierCardInErp" name="Создать карточку в ERP" camunda:type="external" camunda:topic="erp-create-supplier-card">
+      <bpmn:documentation>Система автоматически создаёт карточку поставщика в ERP после проверки всех документов. Интеграция — через external task worker, topic erp-create-supplier-card.</bpmn:documentation>
+      <bpmn:incoming>Flow_ReviewSupplierDocument_CreateSupplierCardInErp</bpmn:incoming>
+      <bpmn:outgoing>Flow_CreateSupplierCardInErp_End</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="Event_SupplierOnboarded" name="Поставщик подключён">
+      <bpmn:incoming>Flow_CreateSupplierCardInErp_End</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="Flow_Start_RegisterSupplier" sourceRef="Event_SupplierOnboardingRequested" targetRef="Activity_RegisterSupplier"/>
+    <bpmn:sequenceFlow id="Flow_RegisterSupplier_CheckCounterparty" sourceRef="Activity_RegisterSupplier" targetRef="Activity_CheckCounterparty"/>
+    <bpmn:sequenceFlow id="Flow_CheckCounterparty_ReviewSupplierDocument" sourceRef="Activity_CheckCounterparty" targetRef="Activity_ReviewSupplierDocument"/>
+    <bpmn:sequenceFlow id="Flow_ReviewSupplierDocument_CreateSupplierCardInErp" sourceRef="Activity_ReviewSupplierDocument" targetRef="Activity_CreateSupplierCardInErp"/>
+    <bpmn:sequenceFlow id="Flow_CreateSupplierCardInErp_End" sourceRef="Activity_CreateSupplierCardInErp" targetRef="Event_SupplierOnboarded"/>
+
+    <bpmn:textAnnotation id="TextAnnotation_Assumption_1">
+      <bpmn:text>⚠ Допущение: срок хранения истории процесса — 180 дней (перекрывает настройку движка по умолчанию).
+В исходнике срок не указан; camunda:historyTimeToLive="P180D".</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:textAnnotation id="TextAnnotation_Assumption_2">
+      <bpmn:text>⚠ Допущение: альтернативные пути (отказ, ошибка) не моделируются — схема описывает только успешный сценарий.
+В исходнике исключения не описаны, принят default категории exception_paths.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:textAnnotation id="TextAnnotation_Assumption_3">
+      <bpmn:text>⚠ Допущение: срок проверки документов — по регламенту, без таймера в BPMN.
+В исходнике сроки не указаны, принят default категории slas.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:textAnnotation id="TextAnnotation_Assumption_4">
+      <bpmn:text>⚠ Допущение: система-источник пакета документов поставщика не определена.
+В исходнике не указано, где хранятся документы; принят default категории data_ownership.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:textAnnotation id="TextAnnotation_1">
+      <bpmn:text>⚠ Уточнить: что делать при отрицательном результате проверки контрагента или при отклонении документа юристом? Какие переменные возвращает counterparty_check (сейчас туда передаются все, обратно — ни одной)?</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:textAnnotation id="TextAnnotation_2">
+      <bpmn:text>⚠ Уточнить: откуда берётся переменная supplierDocuments (список документов пакета) — передаётся при запуске процесса или заполняется при регистрации поставщика?</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_Assumption_1" sourceRef="Event_SupplierOnboardingRequested" targetRef="TextAnnotation_Assumption_1"/>
+    <bpmn:association id="Association_Assumption_2" sourceRef="Activity_CheckCounterparty" targetRef="TextAnnotation_Assumption_2"/>
+    <bpmn:association id="Association_Assumption_3" sourceRef="Activity_ReviewSupplierDocument" targetRef="TextAnnotation_Assumption_3"/>
+    <bpmn:association id="Association_Assumption_4" sourceRef="Activity_RegisterSupplier" targetRef="TextAnnotation_Assumption_4"/>
+    <bpmn:association id="Association_1" sourceRef="Activity_CheckCounterparty" targetRef="TextAnnotation_1"/>
+    <bpmn:association id="Association_2" sourceRef="Activity_ReviewSupplierDocument" targetRef="TextAnnotation_2"/>
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_SupplierOnboarding">
+    <bpmndi:BPMNPlane id="BPMNPlane_SupplierOnboarding" bpmnElement="Collaboration_SupplierOnboarding">
+      <bpmndi:BPMNShape id="Participant_Company_di" bpmnElement="Participant_Company" isHorizontal="true">
+        <dc:Bounds x="160" y="80" width="1080" height="680"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_ProcurementManager_di" bpmnElement="Lane_ProcurementManager" isHorizontal="true">
+        <dc:Bounds x="190" y="80" width="1050" height="220"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_System_di" bpmnElement="Lane_System" isHorizontal="true">
+        <dc:Bounds x="190" y="300" width="1050" height="220"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Lawyer_di" bpmnElement="Lane_Lawyer" isHorizontal="true">
+        <dc:Bounds x="190" y="520" width="1050" height="240"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Event_SupplierOnboardingRequested_di" bpmnElement="Event_SupplierOnboardingRequested">
+        <dc:Bounds x="244" y="212" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="220" y="254" width="84" height="40"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_RegisterSupplier_di" bpmnElement="Activity_RegisterSupplier">
+        <dc:Bounds x="330" y="190" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_CheckCounterparty_di" bpmnElement="Activity_CheckCounterparty">
+        <dc:Bounds x="490" y="410" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_ReviewSupplierDocument_di" bpmnElement="Activity_ReviewSupplierDocument">
+        <dc:Bounds x="730" y="560" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_CreateSupplierCardInErp_di" bpmnElement="Activity_CreateSupplierCardInErp">
+        <dc:Bounds x="970" y="410" width="100" height="80"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_SupplierOnboarded_di" bpmnElement="Event_SupplierOnboarded">
+        <dc:Bounds x="1132" y="432" width="36" height="36"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1108" y="474" width="84" height="27"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="TextAnnotation_Assumption_1_di" bpmnElement="TextAnnotation_Assumption_1">
+        <dc:Bounds x="215" y="92" width="230" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_Assumption_4_di" bpmnElement="TextAnnotation_Assumption_4">
+        <dc:Bounds x="480" y="92" width="280" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_1_di" bpmnElement="TextAnnotation_1">
+        <dc:Bounds x="215" y="400" width="250" height="100"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_Assumption_2_di" bpmnElement="TextAnnotation_Assumption_2">
+        <dc:Bounds x="620" y="315" width="280" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_2_di" bpmnElement="TextAnnotation_2">
+        <dc:Bounds x="440" y="660" width="260" height="85"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_Assumption_3_di" bpmnElement="TextAnnotation_Assumption_3">
+        <dc:Bounds x="870" y="660" width="260" height="70"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="Flow_Start_RegisterSupplier_di" bpmnElement="Flow_Start_RegisterSupplier">
+        <di:waypoint x="280" y="230"/>
+        <di:waypoint x="330" y="230"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_RegisterSupplier_CheckCounterparty_di" bpmnElement="Flow_RegisterSupplier_CheckCounterparty">
+        <di:waypoint x="430" y="230"/>
+        <di:waypoint x="540" y="230"/>
+        <di:waypoint x="540" y="410"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CheckCounterparty_ReviewSupplierDocument_di" bpmnElement="Flow_CheckCounterparty_ReviewSupplierDocument">
+        <di:waypoint x="590" y="450"/>
+        <di:waypoint x="780" y="450"/>
+        <di:waypoint x="780" y="560"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ReviewSupplierDocument_CreateSupplierCardInErp_di" bpmnElement="Flow_ReviewSupplierDocument_CreateSupplierCardInErp">
+        <di:waypoint x="830" y="600"/>
+        <di:waypoint x="1020" y="600"/>
+        <di:waypoint x="1020" y="490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CreateSupplierCardInErp_End_di" bpmnElement="Flow_CreateSupplierCardInErp_End">
+        <di:waypoint x="1070" y="450"/>
+        <di:waypoint x="1132" y="450"/>
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Association_Assumption_1_di" bpmnElement="Association_Assumption_1">
+        <di:waypoint x="262" y="212"/>
+        <di:waypoint x="262" y="172"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_Assumption_4_di" bpmnElement="Association_Assumption_4">
+        <di:waypoint x="430" y="200"/>
+        <di:waypoint x="500" y="172"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_1_di" bpmnElement="Association_1">
+        <di:waypoint x="490" y="460"/>
+        <di:waypoint x="465" y="460"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_Assumption_2_di" bpmnElement="Association_Assumption_2">
+        <di:waypoint x="590" y="420"/>
+        <di:waypoint x="650" y="395"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_2_di" bpmnElement="Association_2">
+        <di:waypoint x="730" y="630"/>
+        <di:waypoint x="690" y="660"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Association_Assumption_3_di" bpmnElement="Association_Assumption_3">
+        <di:waypoint x="830" y="630"/>
+        <di:waypoint x="890" y="660"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -1,0 +1,7 @@
+main Process_Order
+start
+complete Activity_Check
+complete Activity_Charge
+wait Activity_WaitDelivery
+correlate OrderDelivered onTime=true
+end EndEvent_Done

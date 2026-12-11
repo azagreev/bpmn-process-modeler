@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
   <bpmn:process id="Process_BNPL" isExecutable="true">
     <bpmn:startEvent id="StartEvent_Request" name="Заявка получена"/>
     <bpmn:userTask id="Activity_CheckDocs" name="Проверить документы"/>
-    <bpmn:serviceTask id="Activity_Score" name="Рассчитать скоринг"/>
+    <bpmn:serviceTask id="Activity_Score" name="Рассчитать скоринг" camunda:type="external" camunda:topic="scoring"/>
     <bpmn:exclusiveGateway id="Gateway_Decision" name="Решение?"/>
     <bpmn:endEvent id="EndEvent_Approved" name="Заявка одобрена"/>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_Request" targetRef="Activity_CheckDocs"/>
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Activity_CheckDocs" targetRef="Activity_Score"/>
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Activity_Score" targetRef="Gateway_Decision"/>
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Gateway_Decision" targetRef="EndEvent_Approved"/>
   </bpmn:process>
 </bpmn:definitions>
